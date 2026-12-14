@@ -24,7 +24,7 @@ api/
 
 ### Responsibilities
 
-- **main.rs:** Application initialization, environment configuration, database connections, migrations, and HTTP server startup.
+- **main.rs:** Application initialization, environment configuration, database connections, and HTTP server startup. Run `platform-api migrate` separately before starting a staging or production API. Use the migration identity for that command and the restricted runtime identity for the API. Local Compose still applies migrations at startup.
 - **lib.rs:** Exposes application modules for reuse and integration testing.
 - **app.rs:** Constructs the Axum router and registers HTTP endpoints.
 - **state.rs:** Defines shared application resources, including the PostgreSQL connection pool.
@@ -47,6 +47,12 @@ When implementing a new domain capability:
 7. Update API contracts and architecture documentation when necessary.
 
 Do not place arbitrary SQL queries or substantial business logic directly in HTTP handlers.
+
+### Staging API checks
+
+The API listens on the platform-provided `PORT` and defaults to `8080` for local development. Use `GET /healthz` to check the HTTP process and `GET /readyz` to verify that the runtime identity can query `public.businesses`. The readiness check reads zero rows and returns HTTP 503 when the query fails or exceeds two seconds.
+
+Set `APP_ENV=staging` and deploy the API with authenticated invocation in `us-east1`. Use the `oem-staging-api` service account with a Cloud SQL Auth Proxy sidecar configured for automatic IAM database authentication. Connect the API to the proxy over loopback. Before routing traffic to a new revision, invoke `/readyz` with an authorized identity and verify that `POST /v1/dev/seed-business` returns HTTP 404. If either check fails, keep traffic on the previous revision.
 
 ### Current limitations and planned improvements
 
