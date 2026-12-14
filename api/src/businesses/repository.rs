@@ -3,6 +3,13 @@ use uuid::Uuid;
 
 use super::models::Business;
 
+pub(crate) async fn check_read_access(pool: &PgPool) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT id FROM public.businesses LIMIT 0")
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 pub async fn create_business(pool: &PgPool, name: &str) -> Result<Business, sqlx::Error> {
     let id = Uuid::new_v4();
 

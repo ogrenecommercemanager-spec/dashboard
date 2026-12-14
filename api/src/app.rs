@@ -1,14 +1,33 @@
 use axum::{
+    extract::State,
+    http::StatusCode,
     routing::{get, post},
     Router,
 };
+use std::time::Duration;
 
-use crate::{businesses::handlers, state::AppState};
+use crate::{
+    businesses::{handlers, repository},
+    state::AppState,
+};
 
 pub fn create_router(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(|| async { "ok" }))
+        .route("/readyz", get(database_readiness))
         .route("/v1/dev/seed-business", post(handlers::seed_business))
         .route("/v1/dev/businesses/{id}", get(handlers::get_business))
         .with_state(state)
+}
+
+async fn database_readiness(State(state): State<AppState>) -> StatusCode {
+    match tokio::time::timeout(
+        Duration::from_secs(2),
+        repository::check_read_access(&state.pool),
+    )
+    .await
+    {
+        Ok(Ok(())) => StatusCode::OK,
+        _ => StatusCode::SERVICE_UNAVAILABLE,
+    }
 }
