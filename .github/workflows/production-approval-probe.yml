@@ -1,0 +1,17 @@
+name: Production approval probe
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  approval-probe:
+    name: Verify production approval
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    environment: production
+    steps:
+      - name: Record that the approval gate opened
+        run: echo 'Production approval probe reached its no-op step.' >> "$GITHUB_STEP_SUMMARY"
