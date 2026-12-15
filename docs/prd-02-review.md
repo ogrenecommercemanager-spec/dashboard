@@ -1,6 +1,6 @@
 # PRD 02 engineering review
 
-December 15, 2026. Local engineering evidence only. The five tracer acceptance criteria and the full release gates have different scopes. Keep PRD 02 open for the remaining checks and record any agreed deferrals before sign-off.
+December 15, 2026. Local engineering evidence only. The five tracer acceptance criteria and the full release gates have different scopes. See [02.9 closeout](prd-02-closeout.md) for the final local run and review gates.
 
 ## Tracer evidence
 
@@ -37,4 +37,4 @@ December 15, 2026. Local engineering evidence only. The five tracer acceptance c
 | Payments | No payment or refund persistence or facade. Draft status is the only order state. | PRDs 04 and 05 must agree on refund schema and order state transitions before payment logic ships. |
 | Events and jobs | The outbox stores order creation. Order retries use a unique business, actor and key tuple. | Define reusable idempotency storage for other operations. Verify duplicate delivery, consumer deduplication and worker retries with PRD 10. |
 
-These dependencies overlap PRD 02's stated scope. Later PRDs describe fuller workflows. Their existence does not satisfy PRD 02 by itself. Decide which foundations must land here and which can be tracked as explicit deferrals. Closeout (02.9) remains pending discussion.
+These dependencies overlap PRD 02's stated scope. Later PRDs describe fuller workflows. Their existence does not satisfy PRD 02 by itself. Decide which foundations must land here and which can be tracked as explicit deferrals. The proposed scope boundary is recorded in the closeout for operator review.

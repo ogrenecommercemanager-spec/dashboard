@@ -1,8 +1,14 @@
-# Platform monorepo — TB-02.5
+# OEM platform
 
 The local dashboard reads a synthetic product through Axum and PostgreSQL. On a fresh volume, Store A has Cedar Candle and Store B starts empty. Select a store to add a product or click a product name to edit it. Both buttons use public test credentials. Only run this on a trusted local machine.
 
 Compose runs migrations and fixture setup before starting the API as platform_runtime. See [write checks and rollback](docs/tb-02-2.md).
+
+## Engineering records
+
+- [PRD 02 closeout and verification](docs/prd-02-closeout.md)
+- [How OEM works after PRDs 1 and 2](docs/prd-01-02-guide.md)
+- [PRD 03 handoff](docs/prd-03-handoff.md)
 
 ## API development and storefront routing
 

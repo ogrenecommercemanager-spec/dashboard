@@ -1,4 +1,4 @@
-# Local development / TB-01.1
+# Local development
 
 ## Startup
 `docker compose up --build`, then visit http://localhost:5173. Services: db (private Compose network), api (localhost:8080), dashboard (localhost:5173). `db` must pass `pg_isready` before API start. The migrate job applies embedded SQLx migrations before the fixtures job grants the runtime role access and seeds local data.
@@ -11,7 +11,6 @@
 5. Stopping/restarting containers retains demo records; `docker compose down -v` resets LOCAL demo DB only.
 6. Verify API doesn't expose `/v1/dev` when APP_ENV is not `local` before any public staging use.
 
-**Status:** Scaffold created; commands/browser checks must be executed on the developer machine. No claim tests have passed.
+## Current checks
 
-## Next tracer
-TB-01.2: GitHub Actions CI running Rust formatting, clippy, tests; TypeScript typecheck/build; dependency/secret scanning and a deliberate failing-test demonstration. Add automated SQL/API/browser integration checks before calling TB-01.1 completed.
+Choose Store A to load the seeded Cedar Candle on a fresh volume. Create a draft to check server-side pricing. Store B starts empty. The demo button remains a separate local fixture. See the [PRD 02 closeout](../prd-02-closeout.md) for reproducible test commands, scope and rollback.

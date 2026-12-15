@@ -1,7 +1,7 @@
 # PostgreSQL schema and migration standards
 
 ## Storage strategy
-Shared PostgreSQL per platform, tenant-owned records keyed by `business_id`, enforced with PostgreSQL RLS from PRD 02/03. **Current TB-01.1 database is NOT tenancy-safe**; `businesses` is a bootstrap demo table only.
+Shared PostgreSQL stores eight [application tables](../prd-01-02-guide.md) with forced row policies. Merchant requests use transaction-local identity and business scope. The current identities are synthetic. Local role checks do not establish production isolation.
 
 ## Schema conventions
 - Use `snake_case`, plural table names, singular column names, UUID primary keys.
@@ -22,5 +22,8 @@ Shared PostgreSQL per platform, tenant-owned records keyed by `business_id`, enf
 ## Migrations
 Versioned append-only SQL files in `api/migrations/`; reviewed with API change. Adopt expand/migrate/contract rollout for breaking changes. Never automatically delete tenant records or run destructive prod rollbacks. Test migration against fresh and upgraded DBs.
 
-## Planned domain tables
-`businesses`, `users`, `memberships`, `invitations`, `products`, `product_variants`, `inventory_items`, `carts`, `orders`, `order_items`, `payments`, `refunds`, `discounts`, `audit_events`, `idempotency_keys`, `outbox_events`, `delegated_agent_grants`, plus deployment/job tables described by other PRDs.
+## Current and planned tables
+
+Current tables are businesses, users, memberships, products, audit_events, orders, order_items and outbox_events. The orders table holds the draft idempotency key. SQLx separately maintains migration history.
+
+Later work includes invitations, delegated agent grants, variants, inventory, carts, payments, refunds, discounts, reusable idempotency storage, deployment records and jobs. See the [closeout dependencies](../prd-02-review.md).
