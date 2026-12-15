@@ -45,14 +45,20 @@ async fn counts(admin: &PgPool) -> (i64, i64, i64) {
     .unwrap()
 }
 
-#[sqlx::test(migrations = "./migrations")]
-async fn draft_is_atomic_immutable_and_retry_safe(admin: PgPool) {
+#[path = "orders/properties.rs"]
+mod properties;
+
+async fn setup(admin: &PgPool) -> PgPool {
+    // SQLx creates a database per test, but the login is cluster-wide.
+    static ROLE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let guard = ROLE.lock().await;
     sqlx::raw_sql(include_str!("../local/runtime.sql"))
-        .execute(&admin)
+        .execute(admin)
         .await
         .unwrap();
+    drop(guard);
     sqlx::raw_sql(include_str!("../local/fixtures.sql"))
-        .execute(&admin)
+        .execute(admin)
         .await
         .unwrap();
     sqlx::query(
@@ -63,7 +69,7 @@ async fn draft_is_atomic_immutable_and_retry_safe(admin: PgPool) {
     .bind(A.parse::<Uuid>().unwrap())
     .bind(BIRCH.parse::<Uuid>().unwrap())
     .bind(B.parse::<Uuid>().unwrap())
-    .execute(&admin)
+    .execute(admin)
     .await
     .unwrap();
     let options = admin
@@ -78,6 +84,12 @@ async fn draft_is_atomic_immutable_and_retry_safe(admin: PgPool) {
         .await
         .unwrap();
     assert!(platform_api::restricted(&pool).await.unwrap());
+    pool
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn draft_is_atomic_immutable_and_retry_safe(admin: PgPool) {
+    let pool = setup(&admin).await;
     let key = Uuid::new_v4().to_string();
     let cedar = json!({"product_id":CEDAR,"quantity":2});
     let sage = json!({"product_id":SAGE,"quantity":1});
