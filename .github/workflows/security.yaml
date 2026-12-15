@@ -59,6 +59,14 @@ jobs:
             --output osv-scanner
           echo 'fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8  osv-scanner' | sha256sum --check
           chmod +x osv-scanner
+      - name: Verify the API excludes unused database dependencies
+        run: |
+          cargo tree --locked --manifest-path api/Cargo.toml --all-features --target all --prefix none \
+            > "$RUNNER_TEMP/api-dependencies.txt"
+          if grep -E '^(libsqlite3-sys|rsa) v' "$RUNNER_TEMP/api-dependencies.txt"; then
+            echo 'Reassess the API-specific OSV exceptions before enabling these dependencies.'
+            exit 1
+          fi
       - name: Audit Rust and dashboard dependencies
         run: |
           "$RUNNER_TEMP/osv-scanner" scan source \
