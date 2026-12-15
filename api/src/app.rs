@@ -14,7 +14,15 @@ use crate::{
 pub fn create_router(state: AppState) -> Router {
     let router = Router::new();
     let router = if state.local_only {
-        router.route("/v1/products", get(crate::catalog::list))
+        router
+            .route(
+                "/v1/products",
+                get(crate::catalog::list).post(crate::catalog::create),
+            )
+            .route(
+                "/v1/products/{id}",
+                axum::routing::patch(crate::catalog::update),
+            )
     } else {
         router
     };

@@ -133,18 +133,165 @@ async fn catalog_isolation(admin: PgPool) {
             0
         );
     }
-    let writable: bool = sqlx::query_scalar(
-        "SELECT has_table_privilege(current_user,'products','INSERT,UPDATE,DELETE')",
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert!(!writable);
+    let can_delete: bool =
+        sqlx::query_scalar("SELECT has_table_privilege(current_user,'products','DELETE')")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(!can_delete);
+    check_writes(&pool, &admin).await;
     sqlx::query("UPDATE memberships SET status='revoked' WHERE business_id=$1::text::uuid")
         .bind(A)
         .execute(&admin)
         .await
         .unwrap();
     assert_eq!(get("fixture-a", A, true).await.0, 403);
+    assert_eq!(
+        write(
+            &pool,
+            "fixture-a",
+            A,
+            "/v1/products",
+            json!({"name":"Denied","slug":"denied"})
+        )
+        .await
+        .0,
+        403
+    );
     pool.close().await;
+}
+
+async fn write(
+    pool: &PgPool,
+    token: &str,
+    business: &str,
+    path: &str,
+    body: Value,
+) -> (u16, Value, String) {
+    let app = create_router(AppState {
+        pool: pool.clone(),
+        local_only: true,
+    });
+    let res = app
+        .oneshot(
+            Request::builder()
+                .method(if path == "/v1/products" {
+                    "POST"
+                } else {
+                    "PATCH"
+                })
+                .uri(path)
+                .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {token}"))
+                .header("x-business-id", business)
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = res.status().as_u16();
+    let request = res
+        .headers()
+        .get("x-request-id")
+        .map(|v| v.to_str().unwrap().to_owned())
+        .unwrap_or_default();
+    let bytes = to_bytes(res.into_body(), 4096).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap(), request)
+}
+
+async fn check_writes(pool: &PgPool, admin: &PgPool) {
+    let path = "/v1/products";
+    let input = json!({"name":" Sage ","slug":"sage"});
+    for bad in [
+        json!({"name":" ","slug":"sage"}),
+        json!({"name":"Sage","slug":"bad--slug"}),
+        json!({"name":"Sage"}),
+        json!({"name":"Sage","slug":"sage","business_id":B}),
+    ] {
+        assert_eq!(write(pool, "fixture-a", A, path, bad).await.0, 400);
+    }
+    assert_eq!(
+        write(pool, "fixture-b", A, path, input.clone()).await.0,
+        403
+    );
+    let (status, created, first) = write(pool, "fixture-a", A, path, input.clone()).await;
+    assert_eq!(status, 201, "{created}");
+    assert_eq!(created["name"], "Sage");
+    let item = format!("{path}/{}", created["id"].as_str().unwrap());
+    assert_eq!(
+        write(pool, "fixture-a", A, path, input.clone()).await.0,
+        409
+    );
+    assert_eq!(write(pool, "fixture-b", B, path, input).await.0, 201);
+    assert_eq!(
+        write(pool, "fixture-b", B, &item, json!({"name":"Other"}))
+            .await
+            .0,
+        404
+    );
+    for bad in [
+        json!({}),
+        json!({"slug":null}),
+        json!({"name":null}),
+        json!({"id":A}),
+    ] {
+        assert_eq!(write(pool, "fixture-a", A, &item, bad).await.0, 400);
+    }
+    assert_eq!(
+        write(pool, "fixture-a", A, &item, json!({"slug":"cedar-candle"}))
+            .await
+            .0,
+        409
+    );
+    let (status, updated, second) =
+        write(pool, "fixture-a", A, &item, json!({"name":"Wild Sage"})).await;
+    assert_eq!(status, 200);
+    assert_eq!(
+        updated,
+        json!({"name":"Wild Sage","slug":"sage","id":created["id"]})
+    );
+    let events:Vec<(String,String)>=sqlx::query_as("SELECT action,request_id::text FROM audit_events WHERE product_id::text=$1 AND actor_id='20000000-0000-4000-8000-000000000001' ORDER BY action")
+ .bind(created["id"].as_str().unwrap()).fetch_all(admin).await.unwrap();
+    assert_eq!(
+        events,
+        vec![
+            ("product.created".into(), first),
+            ("product.updated".into(), second)
+        ]
+    );
+    let invalid = sqlx::query("UPDATE products SET slug='bad slug' WHERE slug='sage'")
+        .execute(admin)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        invalid.as_database_error().unwrap().constraint(),
+        Some("product_slug_syntax")
+    );
+    sqlx::query("ALTER TABLE audit_events ADD CONSTRAINT force_failure CHECK (false) NOT VALID")
+        .execute(admin)
+        .await
+        .unwrap();
+    assert_eq!(
+        write(pool, "fixture-a", A, &item, json!({"name":"Rolled back"}))
+            .await
+            .0,
+        500
+    );
+    assert_eq!(
+        write(
+            pool,
+            "fixture-a",
+            A,
+            path,
+            json!({"name":"Rolled back","slug":"rollback"})
+        )
+        .await
+        .0,
+        500
+    );
+    let names: Vec<String> = sqlx::query_scalar("SELECT name FROM products ORDER BY name")
+        .fetch_all(admin)
+        .await
+        .unwrap();
+    assert_eq!(names, ["Cedar Candle", "Sage", "Wild Sage"]);
 }

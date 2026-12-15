@@ -1,8 +1,8 @@
-# Platform monorepo — TB-02.1
+# Platform monorepo — TB-02.2
 
-The local dashboard reads a synthetic product through Axum and PostgreSQL. Select Store A for Cedar Candle or Store B for an empty catalog. Both buttons use public test credentials. Only run this on a trusted local machine.
+The local dashboard reads a synthetic product through Axum and PostgreSQL. On a fresh volume, Store A has Cedar Candle and Store B starts empty. Select a store to add a product or click a product name to edit it. Both buttons use public test credentials. Only run this on a trusted local machine.
 
-Compose runs migrations and fixture setup before starting the API as platform_runtime. See [catalog checks and rollback](docs/tb-02-1.md).
+Compose runs migrations and fixture setup before starting the API as platform_runtime. See [write checks and rollback](docs/tb-02-2.md).
 
 ## Prerequisites
 - Docker Desktop or Docker Engine with Compose v2
