@@ -1,6 +1,6 @@
 import { DraftOrderForm } from "./DraftOrderForm";
 import { useState, type FormEvent } from 'react';
-import { createProduct, listProducts, updateProduct, type Product } from './catalog.generated';
+import { createProduct, listProductsPage, updateProduct, type Product } from './catalog.generated';
 
 const stores = [
   { label: 'Store A', token: 'fixture-a', id: '10000000-0000-4000-8000-000000000001' },
@@ -11,22 +11,35 @@ type Store = typeof stores[number];
 export function Catalog() {
   const [store, setStore] = useState<Store>();
   const [products, setProducts] = useState<Product[]>([]);
+  const [cursor, setCursor] = useState<string>();
   const [editing, setEditing] = useState<Product>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  async function load(next: Store) {
+  async function load(next: Store, after?: string) {
     setBusy(true);
     setError('');
     setNotice('');
-    setEditing(undefined);
-    setStore(undefined);
+    if (!after) {
+      setEditing(undefined);
+      setStore(undefined);
+      setCursor(undefined);
+      setProducts([]);
+    }
     try {
-      setProducts(await listProducts(next.token, next.id));
+      const page = await listProductsPage(next.token, next.id, after);
+      setProducts(previous => {
+        // A locally created product can also appear on a later server page.
+        const byId = new Map(previous.map(p => [p.id, p]));
+        for (const p of page.items) byId.set(p.id, p);
+        return Array.from(byId.values());
+      });
+      setCursor(page.nextCursor);
       setStore(next);
-    } catch {
-      setError('Could not load products.');
+    } catch (err) {
+      const id = (err as {request_id?: string} | null)?.request_id;
+      setError('Could not load products.' + (id ? ' Request ID ' + id : ''));
     } finally {
       setBusy(false);
     }
@@ -58,8 +71,7 @@ export function Catalog() {
       const saved = editing
         ? await updateProduct(store.token, store.id, editing.id, changes)
         : await createProduct(store.token, store.id, { name, slug });
-      setProducts([...products.filter(p => p.id !== saved.id), saved]
-        .sort((a, b) => a.slug.localeCompare(b.slug)));
+      setProducts(editing ? products.map(p => p.id === saved.id ? saved : p) : [saved, ...products]);
       form.reset();
       select();
       setNotice(editing ? 'Product updated.' : 'Product created.');
@@ -83,6 +95,7 @@ export function Catalog() {
         <button disabled={busy} onClick={() => select(p)}>{p.name}</button>
         <small> /{p.slug}</small>
       </li>)}</ul> : <p>No products yet.</p>}
+      {cursor && <button disabled={busy} onClick={() => load(store, cursor)}>Load more products</button>}
       <form key={editing?.id ?? 'new'} onSubmit={save}>
         <fieldset disabled={busy} style={{ display: 'grid', gap: 12, padding: 16 }}>
           <legend>{editing ? 'Edit product' : 'New product'}</legend>

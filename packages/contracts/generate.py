@@ -31,6 +31,65 @@ for path, operations in spec['paths'].items():
         response = op['responses'][status]['content']['application/json']['schema']
         model = response.get('items', response)['$ref'].split('/')[-1]
         many = response.get('type') == 'array'
+        if fn == 'listProducts':
+            query = {p['name']: p['schema'] for p in op['parameters'] if p['in'] == 'query'}
+            assert set(query) == {'limit', 'cursor'} and many and model == 'Product'
+            assert 'X-Next-Cursor' in op['responses'][status]['headers']
+            limit = query['limit']['default']
+            ts += f"""
+export async function listProductsPage(token: string, business: string, cursor?: string, limit = {limit}) {{
+  const query = new URLSearchParams({{ limit: String(limit) }});
+  if (cursor) query.set('cursor', cursor);
+  const response = await fetch(`{path}?${{query}}`, {{
+    headers: {{ Authorization: 'Bearer ' + token, '{header}': business }}
+  }});
+  if (response.status !== {status}) throw await response.json() as APIError;
+  const items: Product[] = await response.json();
+  return {{ items, nextCursor: response.headers.get('X-Next-Cursor') ?? undefined }};
+}}
+
+export async function listProducts(token: string, business: string): Promise<Product[]> {{
+  const products: Product[] = [];
+  let cursor: string | undefined;
+  do {{
+    const page = await listProductsPage(token, business, cursor);
+    products.push(...page.items);
+    cursor = page.nextCursor;
+  }} while (cursor);
+  return products;
+}}
+"""
+            swift += f"""
+func listProductsPage(baseURL: URL, token: String, business: UUID, cursor: UUID? = nil,
+                      limit: Int = {limit}) async throws -> (items: [Product], nextCursor: UUID?) {{
+    let url = baseURL.appendingPathComponent("{path[1:]}")
+    guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else {{ throw URLError(.badURL) }}
+    var query = [URLQueryItem(name: "limit", value: String(limit))]
+    if let cursor {{ query.append(URLQueryItem(name: "cursor", value: cursor.uuidString)) }}
+    parts.queryItems = query
+    guard let target = parts.url else {{ throw URLError(.badURL) }}
+    var request = URLRequest(url: target)
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    request.setValue(business.uuidString, forHTTPHeaderField: "{header}")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard let http = response as? HTTPURLResponse else {{ throw URLError(.badServerResponse) }}
+    guard http.statusCode == {status} else {{ throw try JSONDecoder().decode(APIError.self, from: data) }}
+    let next = http.value(forHTTPHeaderField: "X-Next-Cursor").flatMap(UUID.init(uuidString:))
+    return (try JSONDecoder().decode([Product].self, from: data), next)
+}}
+
+func listProducts(baseURL: URL, token: String, business: UUID) async throws -> [Product] {{
+    var products: [Product] = []
+    var cursor: UUID?
+    repeat {{
+        let page = try await listProductsPage(baseURL: baseURL, token: token, business: business, cursor: cursor)
+        products.append(contentsOf: page.items)
+        cursor = page.nextCursor
+    }} while cursor != nil
+    return products
+}}
+"""
+            continue
         args = swift_args = body = swift_body = ''
         if '{id}' in path:
             args = ', id: string'

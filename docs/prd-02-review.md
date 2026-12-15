@@ -18,10 +18,11 @@ December 15, 2026. Local engineering evidence only. The five tracer acceptance c
 
 [02.7](tb-02-7.md) verifies forced row security and effective runtime grants on eight tables, including negative checks for audit, orders, lines and events. The subject still comes from local fixtures. Keep real business records outside the local demo policy.
 
+[02.8](tb-02-8.md) adds cursor pagination, consistent error envelopes and server-generated correlation IDs. Live response contract checks passed locally and are wired into the workflow. Hosted execution remains unverified.
+
 ## Remaining PRD 02 work
 
-1. **Contract and request handling.** The workflow regenerates TypeScript and Swift and compares tracked output. Add automated response and error checks against OpenAPI, including required headers and negative cases. The generator supports a subset of OpenAPI. Add stable pagination to the product list and update the dashboard and both clients together. Standardize correlation IDs on successful reads and error paths, including framework rejections, and request tracing. The legacy demo has a separate error shape.
-2. **Review and deployment evidence.** Run the compatibility check against retained release revisions, preserve the results with the review and run hosted CI. The local script needs Git history for both commits. Preserve those refs if squash merging. Verify restricted role grants, migration permissions, deploy limits, cost controls and the absence of direct database credentials in actual storefront deployments before release. The dashboard uses HTTP. Storefront code and permissions live outside this checkout. Prior budget alerts do not enforce a hard spending cap. Shared API and schema changes require operator review.
+**Review and deployment evidence.** Run the compatibility check against retained release revisions, preserve the results with the review and run hosted CI. The local script needs Git history for both commits. Preserve those refs if squash merging. Verify restricted role grants, migration permissions, deploy limits, cost controls and the absence of direct database credentials in actual storefront deployments before release. The dashboard uses HTTP. Storefront code and permissions live outside this checkout. Prior budget alerts do not enforce a hard spending cap. Shared API and schema changes require operator review.
 
 ## Dependencies to track explicitly
 
@@ -32,4 +33,4 @@ December 15, 2026. Local engineering evidence only. The five tracer acceptance c
 | Payments | No payment or refund persistence or facade. Draft status is the only order state. | PRDs 04 and 05 must agree on refund schema and order state transitions before payment logic ships. |
 | Events and jobs | The outbox stores order creation. Order retries use a unique business, actor and key tuple. | Define reusable idempotency storage for other operations. Verify duplicate delivery, consumer deduplication and worker retries with PRD 10. |
 
-These dependencies overlap PRD 02's stated scope. Later PRDs describe fuller workflows. Their existence does not satisfy PRD 02 by itself. Decide which foundations must land here and which can be tracked as explicit deferrals. The next small change I recommend is API contract consistency and pagination (02.8).
+These dependencies overlap PRD 02's stated scope. Later PRDs describe fuller workflows. Their existence does not satisfy PRD 02 by itself. Decide which foundations must land here and which can be tracked as explicit deferrals. Closeout (02.9) remains pending discussion.

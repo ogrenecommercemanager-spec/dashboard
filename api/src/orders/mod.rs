@@ -24,12 +24,7 @@ pub async fn create(
     };
     let request_id = ctx.request_id;
     match result {
-        Ok(order) => (
-            StatusCode::CREATED,
-            [("x-request-id", request_id.to_string())],
-            Json(order),
-        )
-            .into_response(),
+        Ok(order) => (StatusCode::CREATED, Json(order)).into_response(),
         Err(error) => {
             let (status, code) = match error {
                 Failure::Invalid => (StatusCode::BAD_REQUEST, "INVALID_INPUT"),
@@ -41,8 +36,7 @@ pub async fn create(
                     (StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR")
                 }
             };
-            let body = serde_json::json!({"code":code,"message":status.canonical_reason().unwrap_or("Request failed"),"request_id":request_id});
-            (status, Json(body)).into_response()
+            crate::error::rejection(status, code)
         }
     }
 }

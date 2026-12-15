@@ -8,11 +8,21 @@ pub struct Product {
     slug: String,
 }
 
-pub async fn products(db: &mut PgConnection, business: Uuid) -> Result<Vec<Product>, sqlx::Error> {
-    sqlx::query_as("SELECT id,name,slug FROM products WHERE business_id=$1 ORDER BY slug")
-        .bind(business)
-        .fetch_all(db)
-        .await
+pub async fn products(
+    db: &mut PgConnection,
+    business: Uuid,
+    cursor: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<Product>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT id,name,slug FROM products WHERE business_id=$1
+        AND ($2::uuid IS NULL OR id>$2) ORDER BY id LIMIT $3",
+    )
+    .bind(business)
+    .bind(cursor)
+    .bind(limit)
+    .fetch_all(db)
+    .await
 }
 
 pub async fn save(

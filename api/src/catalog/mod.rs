@@ -2,13 +2,15 @@ mod repository;
 mod service;
 use crate::state::AppState;
 use axum::{
-    extract::{rejection::JsonRejection, Path, State},
+    extract::{
+        rejection::{JsonRejection, QueryRejection},
+        Path, Query, State,
+    },
     http::StatusCode,
     response::{IntoResponse, Response},
     Json,
 };
 
-use serde_json::json;
 use service::{Changes, Failure};
 use uuid::Uuid;
 
@@ -24,15 +26,28 @@ fn failure(id: Uuid, error: Failure) -> Response {
             (StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR")
         }
     };
-    let body = json!({"code":code,"message":status.canonical_reason().unwrap_or("Request failed"),"request_id":id});
-    (status, Json(body)).into_response()
+    crate::error::rejection(status, code)
 }
 
-pub async fn list(State(state): State<AppState>, ctx: Context) -> Response {
-    match service::list(&state.pool, ctx.subject, ctx.business).await {
-        Ok(Some(products)) => Json(products).into_response(),
-        Ok(None) => failure(ctx.request_id, Failure::Forbidden),
-        Err(_) => failure(ctx.request_id, Failure::Database),
+pub async fn list(
+    State(state): State<AppState>,
+    ctx: Context,
+    query: Result<Query<service::Page>, QueryRejection>,
+) -> Response {
+    let Ok(Query(page)) = query else {
+        return failure(ctx.request_id, Failure::Invalid);
+    };
+    match service::list(&state.pool, ctx.subject, ctx.business, page).await {
+        Ok((products, next)) => {
+            let mut response = Json(products).into_response();
+            if let Some(id) = next {
+                response
+                    .headers_mut()
+                    .insert("x-next-cursor", id.to_string().parse().unwrap());
+            }
+            response
+        }
+        Err(e) => failure(ctx.request_id, e),
     }
 }
 
@@ -71,12 +86,7 @@ async fn write(state: AppState, ctx: Context, id: Option<Uuid>, input: Input) ->
             } else {
                 StatusCode::CREATED
             };
-            (
-                status,
-                [("x-request-id", ctx.request_id.to_string())],
-                Json(product),
-            )
-                .into_response()
+            (status, Json(product)).into_response()
         }
         Err(e) => failure(ctx.request_id, e),
     }

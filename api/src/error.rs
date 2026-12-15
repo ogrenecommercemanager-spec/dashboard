@@ -1,18 +1,87 @@
-use axum::{http::StatusCode, Json};
-use serde::Serialize;
+use axum::{
+    extract::{MatchedPath, Request},
+    http::{header, Method, StatusCode},
+    middleware::Next,
+    response::{IntoResponse, Response},
+    Extension, Json,
+};
+use std::time::Instant;
+use uuid::Uuid;
 
-#[derive(Serialize)]
+#[derive(Clone, Copy)]
+pub(crate) struct RequestId(pub Uuid);
+
+#[derive(Clone, Copy)]
 pub struct ApiError {
-    pub code: &'static str,
-    pub message: &'static str,
-}
-
-pub type ApiResult<T> = Result<T, (StatusCode, Json<ApiError>)>;
-
-pub fn error(
     status: StatusCode,
     code: &'static str,
     message: &'static str,
-) -> (StatusCode, Json<ApiError>) {
-    (status, Json(ApiError { code, message }))
+}
+
+pub type ApiResult<T> = Result<T, ApiError>;
+
+pub fn error(status: StatusCode, code: &'static str, message: &'static str) -> ApiError {
+    ApiError {
+        status,
+        code,
+        message,
+    }
+}
+
+pub fn rejection(status: StatusCode, code: &'static str) -> Response {
+    error(
+        status,
+        code,
+        status.canonical_reason().unwrap_or("Request failed"),
+    )
+    .into_response()
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        (self.status, Extension(self)).into_response()
+    }
+}
+
+// Render errors at the router boundary, including extractor and routing failures.
+// Never log a raw URL, credential, body, or database diagnostic.
+pub async fn trace(mut request: Request, next: Next) -> Response {
+    let start = Instant::now();
+    let id = Uuid::new_v4();
+    request.extensions_mut().insert(RequestId(id));
+    let method = request.method().clone();
+    let route = request.extensions().get::<MatchedPath>().cloned();
+    let mut response = next.run(request).await;
+    let status = response.status();
+    if status.is_client_error() || status.is_server_error() {
+        let code = match status {
+            StatusCode::NOT_FOUND => "NOT_FOUND",
+            StatusCode::METHOD_NOT_ALLOWED => "METHOD_NOT_ALLOWED",
+            StatusCode::SERVICE_UNAVAILABLE => "UNAVAILABLE",
+            _ if status.is_server_error() => "INTERNAL_ERROR",
+            _ => "INVALID_INPUT",
+        };
+        let fallback = error(
+            status,
+            code,
+            status.canonical_reason().unwrap_or("Request failed"),
+        );
+        let safe = response.extensions().get::<ApiError>().unwrap_or(&fallback);
+        let body =
+            Json(serde_json::json!({"code":safe.code,"message":safe.message,"request_id":id}));
+        let mut rendered = (status, body).into_response();
+        if let Some(allow) = response.headers().get(header::ALLOW) {
+            rendered.headers_mut().insert(header::ALLOW, allow.clone());
+        }
+        if method == Method::HEAD {
+            *rendered.body_mut() = axum::body::Body::empty();
+        }
+        response = rendered;
+    }
+    response
+        .headers_mut()
+        .insert("x-request-id", id.to_string().parse().unwrap());
+    tracing::info!(request_id=%id, %method, route=route.as_ref().map_or("unmatched",MatchedPath::as_str),
+        status=status.as_u16(), elapsed_ms=start.elapsed().as_millis() as u64, "HTTP request");
+    response
 }

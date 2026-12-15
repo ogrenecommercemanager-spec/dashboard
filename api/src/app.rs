@@ -32,6 +32,7 @@ pub fn create_router(state: AppState) -> Router {
         .route("/readyz", get(database_readiness))
         .route("/v1/dev/seed-business", post(handlers::seed_business))
         .route("/v1/dev/businesses/{id}", get(handlers::get_business))
+        .layer(axum::middleware::from_fn(crate::error::trace))
         .with_state(state)
 }
 

@@ -2,20 +2,39 @@ use super::repository::{self, Product};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Page {
+    limit: Option<u16>,
+    cursor: Option<Uuid>,
+}
+
 pub async fn list(
     pool: &PgPool,
     subject: &str,
     business: Uuid,
-) -> Result<Option<Vec<Product>>, sqlx::Error> {
+    page: Page,
+) -> Result<(Vec<Product>, Option<Uuid>), Failure> {
+    let limit = usize::from(page.limit.unwrap_or(25));
+    if !(1..=100).contains(&limit) {
+        return Err(Failure::Invalid);
+    }
     let mut tx = pool.begin().await?;
     crate::tenancy::set_context(&mut tx, subject, business).await?;
     if !crate::tenancy::is_active_owner(&mut tx, subject, business).await? {
         tx.rollback().await?;
-        return Ok(None);
+        return Err(Failure::Forbidden);
     }
-    let products = repository::products(&mut tx, business).await?;
+    let mut products =
+        repository::products(&mut tx, business, page.cursor, (limit + 1) as i64).await?;
     tx.commit().await?;
-    Ok(Some(products))
+    let next = if products.len() > limit {
+        products.truncate(limit);
+        Some(products[limit - 1].id)
+    } else {
+        None
+    };
+    Ok((products, next))
 }
 
 #[derive(serde::Deserialize)]

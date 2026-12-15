@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "OEM local merchant API",
-    "version": "0.3.0"
+    "version": "0.4.0"
   },
   "paths": {
     "/v1/products": {
@@ -22,6 +22,25 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Exclusive lower bound from the previous page",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -34,6 +53,23 @@
                   "items": {
                     "$ref": "#/components/schemas/Product"
                   }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "X-Next-Cursor": {
+                "description": "Last returned product ID when another page exists",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
                 }
               }
             }
@@ -50,7 +86,8 @@
           "500": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "description": "Ascending product UUID order. Follow X-Next-Cursor until absent. Refresh from the beginning to include new entries that sort before the cursor."
       },
       "post": {
         "operationId": "createProduct",
@@ -87,6 +124,8 @@
             "description": "Saved product",
             "headers": {
               "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
                 "schema": {
                   "type": "string",
                   "format": "uuid"
@@ -165,6 +204,8 @@
             "description": "Saved product",
             "headers": {
               "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
                 "schema": {
                   "type": "string",
                   "format": "uuid"
@@ -240,6 +281,8 @@
             "description": "New or replayed draft",
             "headers": {
               "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
                 "schema": {
                   "type": "string",
                   "format": "uuid"
@@ -292,6 +335,16 @@
               "$ref": "#/components/schemas/APIError"
             }
           }
+        },
+        "headers": {
+          "X-Request-Id": {
+            "required": true,
+            "description": "Server-generated correlation ID",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
         }
       }
     },
@@ -314,7 +367,8 @@
           "slug": {
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "APIError": {
         "type": "object",
@@ -334,7 +388,8 @@
             "type": "string",
             "format": "uuid"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "NewProduct": {
         "type": "object",

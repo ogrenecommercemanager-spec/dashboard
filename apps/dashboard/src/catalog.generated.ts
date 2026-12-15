@@ -8,13 +8,26 @@ export type NewOrder = { items: NewOrderLine[] };
 export type OrderSnapshot = { product_id: string; quantity: number; name: string; slug: string; unit_price_minor: number; currency: string };
 export type DraftOrder = { id: string; status: string; items: OrderSnapshot[] };
 
-export async function listProducts(token: string, business: string): Promise<Product[]> {
-  const response = await fetch(`/v1/products`, {
-    method: 'GET',
-    headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }
+export async function listProductsPage(token: string, business: string, cursor?: string, limit = 25) {
+  const query = new URLSearchParams({ limit: String(limit) });
+  if (cursor) query.set('cursor', cursor);
+  const response = await fetch(`/v1/products?${query}`, {
+    headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business }
   });
   if (response.status !== 200) throw await response.json() as APIError;
-  return response.json();
+  const items: Product[] = await response.json();
+  return { items, nextCursor: response.headers.get('X-Next-Cursor') ?? undefined };
+}
+
+export async function listProducts(token: string, business: string): Promise<Product[]> {
+  const products: Product[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await listProductsPage(token, business, cursor);
+    products.push(...page.items);
+    cursor = page.nextCursor;
+  } while (cursor);
+  return products;
 }
 
 export async function createProduct(token: string, business: string, input: NewProduct): Promise<Product> {

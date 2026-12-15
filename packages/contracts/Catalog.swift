@@ -40,17 +40,33 @@ struct DraftOrder: Codable {
     let items: [OrderSnapshot]
 }
 
-func listProducts(baseURL: URL, token: String, business: UUID) async throws -> [Product] {
-    var request = URLRequest(url: baseURL.appendingPathComponent("v1/products"))
-    request.httpMethod = "GET"
-    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+func listProductsPage(baseURL: URL, token: String, business: UUID, cursor: UUID? = nil,
+                      limit: Int = 25) async throws -> (items: [Product], nextCursor: UUID?) {
+    let url = baseURL.appendingPathComponent("v1/products")
+    guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { throw URLError(.badURL) }
+    var query = [URLQueryItem(name: "limit", value: String(limit))]
+    if let cursor { query.append(URLQueryItem(name: "cursor", value: cursor.uuidString)) }
+    parts.queryItems = query
+    guard let target = parts.url else { throw URLError(.badURL) }
+    var request = URLRequest(url: target)
     request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
     request.setValue(business.uuidString, forHTTPHeaderField: "X-Business-Id")
     let (data, response) = try await URLSession.shared.data(for: request)
-    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-        throw try JSONDecoder().decode(APIError.self, from: data)
-    }
-    return try JSONDecoder().decode([Product].self, from: data)
+    guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+    guard http.statusCode == 200 else { throw try JSONDecoder().decode(APIError.self, from: data) }
+    let next = http.value(forHTTPHeaderField: "X-Next-Cursor").flatMap(UUID.init(uuidString:))
+    return (try JSONDecoder().decode([Product].self, from: data), next)
+}
+
+func listProducts(baseURL: URL, token: String, business: UUID) async throws -> [Product] {
+    var products: [Product] = []
+    var cursor: UUID?
+    repeat {
+        let page = try await listProductsPage(baseURL: baseURL, token: token, business: business, cursor: cursor)
+        products.append(contentsOf: page.items)
+        cursor = page.nextCursor
+    } while cursor != nil
+    return products
 }
 
 func createProduct(baseURL: URL, token: String, business: UUID, input: NewProduct) async throws -> Product {
