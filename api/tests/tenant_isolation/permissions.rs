@@ -1,0 +1,324 @@
+//! Exercise the actual PostgreSQL login, independently of repository filters.
+use super::{setup, Store, A, B};
+use sqlx::{Connection, PgConnection, PgPool};
+use uuid::Uuid;
+
+#[sqlx::test(migrations = "./migrations")]
+async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
+    let pool = setup(&admin).await;
+    let tables: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT c.relname::text, c.relrowsecurity AND c.relforcerowsecurity
+            AND row_security_active(c.oid)
+            AND EXISTS (SELECT FROM pg_policy WHERE polrelid=c.oid)
+            AND NOT pg_has_role(current_user,c.relowner,'MEMBER')
+            AND NOT has_table_privilege(c.oid,'DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+         FROM pg_class c
+         WHERE c.relnamespace='public'::regnamespace AND c.relkind IN ('r','p')
+           AND c.relname <> '_sqlx_migrations' ORDER BY c.relname",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    // A new table requires an explicit decision about its access and tests.
+    let expected = [
+        "audit_events",
+        "businesses",
+        "memberships",
+        "order_items",
+        "orders",
+        "outbox_events",
+        "products",
+        "users",
+    ];
+    assert_eq!(
+        tables.iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>(),
+        expected
+    );
+    for (table, protected) in tables {
+        assert!(
+            protected,
+            "missing protection or excessive privilege on {table}"
+        );
+        let columns: Vec<(String, bool, bool, bool, bool)> = sqlx::query_as(
+            "SELECT attname::text,
+                has_column_privilege(attrelid,attnum,'SELECT'),
+                has_column_privilege(attrelid,attnum,'INSERT'),
+                has_column_privilege(attrelid,attnum,'UPDATE'),
+                has_column_privilege(attrelid,attnum,'REFERENCES')
+             FROM pg_attribute WHERE attrelid=$1::text::regclass
+                AND attnum>0 AND NOT attisdropped",
+        )
+        .bind(&table)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert!(!columns.is_empty());
+        for (name, read, insert, update, reference) in columns {
+            let column = name.as_str();
+            let may_insert = match table.as_str() {
+                "products" => matches!(column, "id" | "business_id" | "name" | "slug"),
+                "audit_events" => matches!(
+                    column,
+                    "business_id" | "actor_id" | "product_id" | "action" | "request_id"
+                ),
+                "businesses" | "orders" | "order_items" | "outbox_events" => true,
+                _ => false,
+            };
+            let may_update = table == "products" && matches!(column, "name" | "slug");
+            assert_eq!(
+                (read, insert, update, reference),
+                (table != "audit_events", may_insert, may_update, false),
+                "{table}.{column}"
+            );
+        }
+    }
+    pool.close().await;
+}
+
+async fn context(db: &mut PgConnection, owner: Store, scope: Store) {
+    sqlx::query("SELECT set_config('app.subject',$1,true),set_config('app.business_id',$2,true)")
+        .bind(owner.subject)
+        .bind(scope.business.to_string())
+        .execute(db)
+        .await
+        .unwrap();
+}
+
+// Each expected database error aborts its own savepoint only. Distinguish row
+// or grant denials from the composite FK guarding a cross-business reference.
+async fn denied(db: &mut PgConnection, statement: &str, params: &[Uuid], code: &str) {
+    let mut point = db.begin().await.unwrap();
+    let mut query = sqlx::query(statement);
+    for id in params {
+        query = query.bind(*id);
+    }
+    let error = query.execute(&mut *point).await.unwrap_err();
+    assert_eq!(
+        error.as_database_error().unwrap().code().as_deref(),
+        Some(code),
+        "{statement}: {error}"
+    );
+    point.rollback().await.unwrap();
+}
+
+const AUDIT: &str = "INSERT INTO audit_events(business_id,actor_id,product_id,action,request_id)
+    VALUES ($1,$2,$3,'product.updated',gen_random_uuid())";
+const ORDER: &str = "INSERT INTO orders(business_id,actor_id,id,request_id,idempotency_key)
+    VALUES ($1,$2,$3,gen_random_uuid(),gen_random_uuid())";
+const LINE:&str="INSERT INTO order_items(business_id,order_id,product_id,name,slug,quantity,unit_price_minor,currency)
+    VALUES ($1,$2,$3,'Fixture','fixture',1,500,'USD')";
+const EVENT: &str =
+    "INSERT INTO outbox_events(business_id,order_id,event_type) VALUES ($1,$2,'order.created')";
+
+#[derive(Clone, Copy)]
+struct Owner {
+    store: Store,
+    actor: Uuid,
+    order: Uuid,
+    open: Uuid,
+}
+
+async fn seed(pool: &PgPool, store: Store) -> Owner {
+    let mut tx = pool.begin().await.unwrap();
+    context(&mut tx, store, store).await;
+    let actors: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM users")
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(actors.len(), 1);
+    let actor = actors[0];
+    let memberships: Vec<(Uuid, Uuid)> =
+        sqlx::query_as("SELECT user_id,business_id FROM memberships")
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+    assert_eq!(memberships, [(actor, store.business)]);
+    let order = Uuid::new_v4();
+    let open = Uuid::new_v4();
+    // Successful controls also leave a second, unpublished order. Negative
+    // inserts must fail on tenant checks, never on a duplicate key.
+    for id in [order, open] {
+        sqlx::query(ORDER)
+            .bind(store.business)
+            .bind(actor)
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+    }
+    sqlx::query(AUDIT)
+        .bind(store.business)
+        .bind(actor)
+        .bind(store.product)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query(LINE)
+        .bind(store.business)
+        .bind(order)
+        .bind(store.product)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query(EVENT)
+        .bind(store.business)
+        .bind(order)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    Owner {
+        store,
+        actor,
+        order,
+        open,
+    }
+}
+
+async fn assert_hidden(db: &mut PgConnection) {
+    for table in [
+        "businesses",
+        "products",
+        "orders",
+        "order_items",
+        "outbox_events",
+    ] {
+        let count: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM {table}"))
+            .fetch_one(&mut *db)
+            .await
+            .unwrap();
+        assert_eq!(count, 0, "{table}");
+    }
+}
+
+async fn assert_writes_denied(db: &mut PgConnection, actor: Uuid, target: Owner) {
+    let Store {
+        business, product, ..
+    } = target.store;
+    denied(db, AUDIT, &[business, actor, product], "42501").await;
+    denied(db, ORDER, &[business, actor, Uuid::new_v4()], "42501").await;
+    denied(db, LINE, &[business, target.open, product], "42501").await;
+    denied(db, EVENT, &[business, target.open], "42501").await;
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn identity_audit_and_order_boundaries(admin: PgPool) {
+    let pool = setup(&admin).await;
+    let a = seed(&pool, A).await;
+    let b = seed(&pool, B).await;
+    let mut db = pool.acquire().await.unwrap();
+    assert_hidden(&mut db).await;
+    for table in ["users", "memberships"] {
+        let count: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM {table}"))
+            .fetch_one(&mut *db)
+            .await
+            .unwrap();
+        assert_eq!(count, 0);
+    }
+    for (own, other) in [(a, b), (b, a)] {
+        let mut tx = db.begin().await.unwrap();
+        let business = own.store.business;
+        context(&mut tx, own.store, own.store).await;
+        for (table, column, expected) in [
+            ("users", "id", own.actor),
+            ("memberships", "business_id", business),
+            ("products", "id", own.store.product),
+            ("order_items", "order_id", own.order),
+            ("outbox_events", "order_id", own.order),
+        ] {
+            let ids: Vec<Uuid> = sqlx::query_scalar(&format!("SELECT {column} FROM {table}"))
+                .fetch_all(&mut *tx)
+                .await
+                .unwrap();
+            assert_eq!(ids, [expected], "{table}");
+        }
+        let mut orders: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM orders")
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+        orders.sort();
+        let mut expected = [own.order, own.open];
+        expected.sort();
+        assert_eq!(orders, expected);
+        denied(
+            &mut tx,
+            "INSERT INTO businesses(id,name) VALUES(gen_random_uuid(),'Private')",
+            &[],
+            "42501",
+        )
+        .await;
+        denied(&mut tx, "UPDATE memberships SET role='owner'", &[], "42501").await;
+        denied(&mut tx, "SELECT * FROM audit_events", &[], "42501").await;
+        denied(
+            &mut tx,
+            AUDIT,
+            &[business, other.actor, own.store.product],
+            "42501",
+        )
+        .await;
+        denied(
+            &mut tx,
+            AUDIT,
+            &[business, own.actor, other.store.product],
+            "23503",
+        )
+        .await;
+        denied(
+            &mut tx,
+            ORDER,
+            &[business, other.actor, Uuid::new_v4()],
+            "42501",
+        )
+        .await;
+        denied(
+            &mut tx,
+            LINE,
+            &[business, own.open, other.store.product],
+            "23503",
+        )
+        .await;
+        denied(
+            &mut tx,
+            LINE,
+            &[business, other.open, own.store.product],
+            "42501",
+        )
+        .await;
+        denied(&mut tx, EVENT, &[business, other.open], "42501").await;
+
+        // A supplied business ID never changes the authenticated subject.
+        context(&mut tx, own.store, other.store).await;
+        assert_hidden(&mut tx).await;
+        let actor: Uuid = sqlx::query_scalar("SELECT id FROM users")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(actor, own.actor);
+        assert_writes_denied(&mut tx, own.actor, other).await;
+        tx.rollback().await.unwrap();
+    }
+    // Reuse the same connection after changes to previously valid memberships.
+    for (owner, role, status) in [(a, "owner", "revoked"), (b, "employee", "active")] {
+        let changed = sqlx::query("UPDATE memberships SET role=$1, status=$2 WHERE user_id=$3")
+            .bind(role)
+            .bind(status)
+            .bind(owner.actor)
+            .execute(&admin)
+            .await
+            .unwrap();
+        assert_eq!(changed.rows_affected(), 1);
+        let mut tx = db.begin().await.unwrap();
+        context(&mut tx, owner.store, owner.store).await;
+        assert_hidden(&mut tx).await;
+        assert_writes_denied(&mut tx, owner.actor, owner).await;
+        tx.rollback().await.unwrap();
+    }
+    drop(db);
+    let totals: (i64,i64,i64,i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM audit_events),
+        (SELECT count(*) FROM orders),(SELECT count(*) FROM order_items),(SELECT count(*) FROM outbox_events)"
+    )
+        .fetch_one(&admin).await.unwrap();
+    assert_eq!(totals, (2, 4, 2, 2));
+    pool.close().await;
+}

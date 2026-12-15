@@ -6,7 +6,7 @@
 - `api/`: one deployable Rust Axum service (modular monolith); domain ownership of commerce records.
 - `apps/dashboard/`: TypeScript React merchant administration interface; uses API only.
 - `workers/`: durable job processors (future PRD 10); no business logic duplication.
-- `packages/contracts/`: authoritative OpenAPI schemas and generated client artifacts (future PRD 02).
+- `packages/contracts/`: authoritative OpenAPI schemas, generator, Swift client and live checks. See [API maintenance](api.md) for the dashboard client path.
 - `infra/`: Compose/GCP/Firebase provisioning and deployment pipelines.
 - `docs/`: architecture, API/database conventions, operational runbooks, ADRs.
 - `.github/workflows/`: CI/CD (TB-01.2 onward).

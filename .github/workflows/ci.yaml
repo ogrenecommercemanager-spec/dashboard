@@ -72,6 +72,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Check generated catalog clients
+        working-directory: .
+        run: |
+          python3 packages/contracts/generate.py
+          git diff --exit-code -- packages/contracts/Catalog.swift apps/dashboard/src/catalog.generated.ts
+
       - name: Install Node.js
         uses: actions/setup-node@v4
         with:
@@ -123,6 +129,13 @@ jobs:
 
       - name: Run Playwright tests
         run: npx playwright test
+
+      - name: Validate live API responses against OpenAPI
+        working-directory: .
+        run: |
+          python3 -m venv "$RUNNER_TEMP/contract-check"
+          "$RUNNER_TEMP/contract-check/bin/pip" install openapi-spec-validator==0.9.0 jsonschema==4.26.0
+          "$RUNNER_TEMP/contract-check/bin/python" packages/contracts/check_live.py --disposable-port 8080
 
       - name: Collect Docker logs on failure
         if: failure()

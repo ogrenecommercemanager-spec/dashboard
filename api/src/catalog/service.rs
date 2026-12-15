@@ -1,0 +1,118 @@
+use super::repository::{self, Product};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Page {
+    limit: Option<u16>,
+    cursor: Option<Uuid>,
+}
+
+pub async fn list(
+    pool: &PgPool,
+    subject: &str,
+    business: Uuid,
+    page: Page,
+) -> Result<(Vec<Product>, Option<Uuid>), Failure> {
+    let limit = usize::from(page.limit.unwrap_or(25));
+    if !(1..=100).contains(&limit) {
+        return Err(Failure::Invalid);
+    }
+    let mut tx = pool.begin().await?;
+    crate::tenancy::set_context(&mut tx, subject, business).await?;
+    if !crate::tenancy::is_active_owner(&mut tx, subject, business).await? {
+        tx.rollback().await?;
+        return Err(Failure::Forbidden);
+    }
+    let mut products =
+        repository::products(&mut tx, business, page.cursor, (limit + 1) as i64).await?;
+    tx.commit().await?;
+    let next = if products.len() > limit {
+        products.truncate(limit);
+        Some(products[limit - 1].id)
+    } else {
+        None
+    };
+    Ok((products, next))
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Changes {
+    #[serde(default, deserialize_with = "present")]
+    pub name: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    pub slug: Option<String>,
+}
+
+// A missing PATCH field is unchanged. Explicit null is invalid.
+fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    <String as serde::Deserialize>::deserialize(d).map(Some)
+}
+
+pub enum Failure {
+    Invalid,
+    Forbidden,
+    Missing,
+    Duplicate,
+    Database,
+}
+impl From<sqlx::Error> for Failure {
+    fn from(_: sqlx::Error) -> Self {
+        Self::Database
+    }
+}
+
+pub async fn save(
+    pool: &PgPool,
+    subject: &str,
+    business: Uuid,
+    id: Option<Uuid>,
+    mut input: Changes,
+    request_id: Uuid,
+) -> Result<Product, Failure> {
+    input.name = input.name.map(|s| s.trim().to_owned());
+    if (input.name.is_none() && input.slug.is_none())
+        || (id.is_none() && (input.name.is_none() || input.slug.is_none()))
+        || input
+            .name
+            .as_ref()
+            .is_some_and(|s| s.is_empty() || s.contains('\0'))
+        || input.slug.as_ref().is_some_and(|s| {
+            s.split('-').any(|part| {
+                part.is_empty()
+                    || !part
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            })
+        })
+    {
+        return Err(Failure::Invalid);
+    }
+    let mut tx = pool.begin().await?;
+    crate::tenancy::set_context(&mut tx, subject, business).await?;
+    if !crate::tenancy::is_active_owner(&mut tx, subject, business).await? {
+        return Err(Failure::Forbidden);
+    }
+    let product = repository::save(&mut tx, business, id, &input)
+        .await
+        .map_err(|e| {
+            if e.as_database_error().and_then(|e| e.constraint())
+                == Some("products_business_id_slug_key")
+            {
+                Failure::Duplicate
+            } else {
+                Failure::Database
+            }
+        })?
+        .ok_or(Failure::Missing)?;
+    let action = if id.is_some() {
+        "product.updated"
+    } else {
+        "product.created"
+    };
+    repository::audit(&mut tx, business, product.id, action, request_id).await?;
+    tx.commit().await?;
+    Ok(product)
+}

@@ -12,11 +12,27 @@ use crate::{
 };
 
 pub fn create_router(state: AppState) -> Router {
-    Router::new()
+    let router = Router::new();
+    let router = if state.local_only {
+        router
+            .route("/v1/orders", post(crate::orders::create))
+            .route(
+                "/v1/products",
+                get(crate::catalog::list).post(crate::catalog::create),
+            )
+            .route(
+                "/v1/products/{id}",
+                axum::routing::patch(crate::catalog::update),
+            )
+    } else {
+        router
+    };
+    router
         .route("/healthz", get(|| async { "ok" }))
         .route("/readyz", get(database_readiness))
         .route("/v1/dev/seed-business", post(handlers::seed_business))
         .route("/v1/dev/businesses/{id}", get(handlers::get_business))
+        .layer(axum::middleware::from_fn(crate::error::trace))
         .with_state(state)
 }
 

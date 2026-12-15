@@ -1,6 +1,19 @@
-# Platform monorepo — Wave A / TB-01.1
+# OEM platform
 
-A *development-only* scaffold for the first tracer in PRD 01: browser → Rust Axum API → PostgreSQL. No merchant data, payment processing, production login, or enforced tenancy is included yet.
+The local dashboard reads a synthetic product through Axum and PostgreSQL. On a fresh volume, Store A has Cedar Candle and Store B starts empty. Select a store to add a product or click a product name to edit it. Both buttons use public test credentials. Only run this on a trusted local machine.
+
+Compose runs migrations and fixture setup before starting the API as platform_runtime. See [write checks and rollback](docs/tb-02-2.md).
+
+## Engineering records
+
+- [PRD 02 closeout and verification](docs/prd-02-closeout.md)
+- [How OEM works after PRDs 1 and 2](docs/prd-01-02-guide.md)
+- [PRD 03 handoff](docs/prd-03-handoff.md)
+
+## API development and storefront routing
+
+- [API maintenance standard](docs/architecture/api.md) maps operations to files and covers naming, inputs, outputs, updates and retirement.
+- [Storefront API discovery decision](docs/decisions/ADR-0002-storefront-api-routing.md) and [PRD 06 acceptance plan](docs/prd-06-api-failover.md) define the required automatic backup behavior. Implementation is pending.
 
 ## Prerequisites
 - Docker Desktop or Docker Engine with Compose v2
@@ -20,8 +33,16 @@ curl -fsS -X POST http://localhost:8080/v1/dev/seed-business
 The button issues POST followed by GET through the Vite proxy; the resulting name comes from PostgreSQL. Docker Compose provisions only local test services. To reset the local database: `docker compose down -v` (destructive to local demo data).
 
 ## What this does *not* establish
-- No real authentication, Firebase verification, role enforcement, PostgreSQL RLS, auditability, production deployment or rollback.
+- These local checks do not establish Firebase identity, production isolation, auditability or production readiness.
 - Local dev endpoints are explicitly disabled outside `APP_ENV=local`. Never publish these endpoints to the internet.
-- CI/CD, automated integration/browser testing, deployed environments and independent storefronts belong to later TB-01 tracers.
+- The catalog endpoint is available only with APP_ENV=local.
 
 See [docs/architecture](docs/architecture) and [AGENTS.md](AGENTS.md).
+
+## Local draft orders
+
+In Store A choose Cedar Candle and a quantity under Draft order. The fixture uses USD 18.00 per candle. Only priced products can be ordered. New products start unpriced. See [order checks, scope and rollback](docs/tb-02-4.md).
+
+## Migration compatibility and PRD 02 status
+
+Run `python3 scripts/check_migration.py` from a checkout containing both revisions. It builds the previous and current API images and uses a disposable PostgreSQL container. See [rollout evidence](docs/tb-02-5.md) and [remaining PRD 02 work](docs/prd-02-review.md).
