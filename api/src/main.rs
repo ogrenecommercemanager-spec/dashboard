@@ -27,14 +27,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
 
     let local_only = std::env::var("APP_ENV").as_deref() == Ok("local");
-    if migrate_only || local_only {
-        MIGRATOR.run(&pool).await?;
-    }
     if migrate_only {
+        MIGRATOR.run(&pool).await?;
         tracing::info!("database migrations complete");
         return Ok(());
     }
 
+    if local_only && !platform_api::restricted(&pool).await? {
+        return Err("local API requires a restricted database role".into());
+    }
     let state = AppState { pool, local_only };
 
     let router = app::create_router(state);

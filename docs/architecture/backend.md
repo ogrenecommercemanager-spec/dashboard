@@ -24,7 +24,7 @@ api/
 
 ### Responsibilities
 
-- **main.rs:** Application initialization, environment configuration, database connections, and HTTP server startup. Run `platform-api migrate` separately before starting a staging or production API. Use the migration identity for that command and the restricted runtime identity for the API. Local Compose still applies migrations at startup.
+- **main.rs:** Application initialization, environment configuration, database connections, and HTTP server startup. Run `platform-api migrate` separately before starting a staging or production API. Use the migration identity for that command and the restricted runtime identity for the API. Local Compose runs a separate migration job and a disposable fixture job. The local API rejects database owners and RLS bypass roles. See [TB-02.1](../tb-02-1.md).
 - **lib.rs:** Exposes application modules for reuse and integration testing.
 - **app.rs:** Constructs the Axum router and registers HTTP endpoints.
 - **state.rs:** Defines shared application resources, including the PostgreSQL connection pool.

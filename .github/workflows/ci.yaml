@@ -72,6 +72,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Check generated catalog clients
+        working-directory: .
+        run: |
+          python3 packages/contracts/generate.py
+          git diff --exit-code -- packages/contracts/Catalog.swift apps/dashboard/src/catalog.generated.ts
+
       - name: Install Node.js
         uses: actions/setup-node@v4
         with:

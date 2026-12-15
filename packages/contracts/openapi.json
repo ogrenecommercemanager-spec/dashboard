@@ -1,0 +1,28 @@
+{
+  "openapi": "3.0.3",
+  "info": {"title":"OEM local merchant catalog","version":"0.1.0"},
+  "paths": {
+    "/v1/products": {
+      "get": {
+        "operationId": "listProducts",
+        "security": [{"bearer":[]}],
+        "parameters": [{"name":"X-Business-Id","in":"header","required":true,"schema":{"type":"string","format":"uuid"}}],
+        "responses": {
+          "200":{"description":"Current business products","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/Product"}}}}},
+          "400":{"$ref":"#/components/responses/Error"},
+          "401":{"$ref":"#/components/responses/Error"},
+          "403":{"$ref":"#/components/responses/Error"},
+          "500":{"$ref":"#/components/responses/Error"}
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes":{"bearer":{"type":"http","scheme":"bearer","description":"Synthetic local credentials only"}},
+    "responses":{"Error":{"description":"Request rejected","content":{"application/json":{"schema":{"$ref":"#/components/schemas/APIError"}}}}},
+    "schemas":{
+      "Product":{"type":"object","required":["id","name","slug"],"properties":{"id":{"type":"string","format":"uuid"},"name":{"type":"string"},"slug":{"type":"string"}}},
+      "APIError":{"type":"object","required":["code","message","request_id"],"properties":{"code":{"type":"string"},"message":{"type":"string"},"request_id":{"type":"string","format":"uuid"}}}
+    }
+  }
+}

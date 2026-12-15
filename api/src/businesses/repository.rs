@@ -14,8 +14,8 @@ pub async fn create_business(pool: &PgPool, name: &str) -> Result<Business, sqlx
     let id = Uuid::new_v4();
 
     sqlx::query_as::<_, Business>(
-        "INSERT INTO businesses (id, name)
-         VALUES ($1, $2)
+        "INSERT INTO businesses (id, name, local_demo)
+         VALUES ($1, $2, true)
          RETURNING id, name",
     )
     .bind(id)
@@ -28,7 +28,7 @@ pub async fn find_business(pool: &PgPool, id: Uuid) -> Result<Option<Business>, 
     sqlx::query_as::<_, Business>(
         "SELECT id, name
          FROM businesses
-         WHERE id = $1",
+         WHERE id = $1 AND local_demo",
     )
     .bind(id)
     .fetch_optional(pool)

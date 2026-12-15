@@ -1,7 +1,7 @@
 # Local development / TB-01.1
 
 ## Startup
-`docker compose up --build`, then visit http://localhost:5173. Services: db (private Compose network), api (localhost:8080), dashboard (localhost:5173). `db` must pass `pg_isready` before API start. SQLx runs embedded migrations at API startup.
+`docker compose up --build`, then visit http://localhost:5173. Services: db (private Compose network), api (localhost:8080), dashboard (localhost:5173). `db` must pass `pg_isready` before API start. The migrate job applies embedded SQLx migrations before the fixtures job grants the runtime role access and seeds local data.
 
 ## Manual acceptance checklist
 1. Fresh checkout starts with Compose on a machine with Docker.

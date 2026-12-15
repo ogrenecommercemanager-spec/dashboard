@@ -12,7 +12,13 @@ use crate::{
 };
 
 pub fn create_router(state: AppState) -> Router {
-    Router::new()
+    let router = Router::new();
+    let router = if state.local_only {
+        router.route("/v1/products", get(crate::catalog::list))
+    } else {
+        router
+    };
+    router
         .route("/healthz", get(|| async { "ok" }))
         .route("/readyz", get(database_readiness))
         .route("/v1/dev/seed-business", post(handlers::seed_business))
