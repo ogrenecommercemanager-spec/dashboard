@@ -24,6 +24,10 @@ December 15, 2026. Local engineering evidence only. The five tracer acceptance c
 
 **Review and deployment evidence.** Run the compatibility check against retained release revisions, preserve the results with the review and run hosted CI. The local script needs Git history for both commits. Preserve those refs if squash merging. Verify restricted role grants, migration permissions, deploy limits, cost controls and the absence of direct database credentials in actual storefront deployments before release. The dashboard uses HTTP. Storefront code and permissions live outside this checkout. Prior budget alerts do not enforce a hard spending cap. Shared API and schema changes require operator review.
 
+## Storefront routing dependency
+
+[ADR 0002](decisions/ADR-0002-storefront-api-routing.md) requires healthy API destination selection and automatic backup. Track implementation in the [PRD 06 addendum](prd-06-api-failover.md) before automated storefront generation. No failover test is claimed in PRD 02.
+
 ## Dependencies to track explicitly
 
 | Area | Current boundary | Follow-up |

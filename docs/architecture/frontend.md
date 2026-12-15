@@ -13,6 +13,8 @@ apps/dashboard/src/
   styles/       # design tokens/styles
 ```
 
-Keep fetching/serialization in an API layer, not scattered inside view components. Organize features by workflow, each with its own UI and tests. The API owns authorization decisions; hiding UI controls is not an access-control boundary. Avoid storing provider tokens in logs. Use generated clients when OpenAPI ships.
+Keep fetching/serialization in an API layer, not scattered inside view components. Organize features by workflow, each with its own UI and tests. The API owns authorization decisions; hiding UI controls is not an access-control boundary. Avoid storing provider tokens in logs. Use the [generated clients and API conventions](api.md).
 
-TB-01.1 is an intentionally single-file proof, to be refactored as domain workflows are added. For local Docker, Vite forwards `/v1` calls to `http://api:8080` to avoid browser CORS complexity.
+The dashboard currently imports catalog.generated.ts for product and order operations. The planned lib/api directory is a future layout. For local Docker, Vite forwards `/v1` calls to `http://api:8080` to avoid browser CORS complexity.
+
+Merchant storefronts follow the [PRD 06 shared routing and failover plan](../prd-06-api-failover.md).

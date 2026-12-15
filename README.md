@@ -4,6 +4,11 @@ The local dashboard reads a synthetic product through Axum and PostgreSQL. On a 
 
 Compose runs migrations and fixture setup before starting the API as platform_runtime. See [write checks and rollback](docs/tb-02-2.md).
 
+## API development and storefront routing
+
+- [API maintenance standard](docs/architecture/api.md) maps operations to files and covers naming, inputs, outputs, updates and retirement.
+- [Storefront API discovery decision](docs/decisions/ADR-0002-storefront-api-routing.md) and [PRD 06 acceptance plan](docs/prd-06-api-failover.md) define the required automatic backup behavior. Implementation is pending.
+
 ## Prerequisites
 - Docker Desktop or Docker Engine with Compose v2
 - Git
