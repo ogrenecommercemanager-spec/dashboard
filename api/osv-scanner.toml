@@ -1,0 +1,7 @@
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0459"
+reason = "The API is PostgreSQL-only. CI verifies libsqlite3-sys is absent from its resolved build graph."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2023-0071"
+reason = "The API is PostgreSQL-only. CI verifies rsa is absent from its resolved build graph."
