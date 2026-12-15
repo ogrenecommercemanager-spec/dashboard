@@ -3,6 +3,10 @@ export type Product = { id: string; name: string; slug: string };
 export type APIError = { code: string; message: string; request_id: string };
 export type NewProduct = { name: string; slug: string };
 export type ProductChanges = { name?: string; slug?: string };
+export type NewOrderLine = { product_id: string; quantity: number };
+export type NewOrder = { items: NewOrderLine[] };
+export type OrderSnapshot = { product_id: string; quantity: number; name: string; slug: string; unit_price_minor: number; currency: string };
+export type DraftOrder = { id: string; status: string; items: OrderSnapshot[] };
 
 export async function listProducts(token: string, business: string): Promise<Product[]> {
   const response = await fetch(`/v1/products`, {
@@ -30,5 +34,15 @@ export async function updateProduct(token: string, business: string, id: string,
     headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }
   });
   if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function createOrder(token: string, business: string, key: string, input: NewOrder): Promise<DraftOrder> {
+  const response = await fetch(`/v1/orders`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+    headers: { 'Idempotency-Key': key, Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 201) throw await response.json() as APIError;
   return response.json();
 }

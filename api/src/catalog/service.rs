@@ -8,8 +8,8 @@ pub async fn list(
     business: Uuid,
 ) -> Result<Option<Vec<Product>>, sqlx::Error> {
     let mut tx = pool.begin().await?;
-    repository::set_context(&mut tx, subject, business).await?;
-    if !repository::is_active_owner(&mut tx, subject, business).await? {
+    crate::tenancy::set_context(&mut tx, subject, business).await?;
+    if !crate::tenancy::is_active_owner(&mut tx, subject, business).await? {
         tx.rollback().await?;
         return Ok(None);
     }
@@ -72,8 +72,8 @@ pub async fn save(
         return Err(Failure::Invalid);
     }
     let mut tx = pool.begin().await?;
-    repository::set_context(&mut tx, subject, business).await?;
-    if !repository::is_active_owner(&mut tx, subject, business).await? {
+    crate::tenancy::set_context(&mut tx, subject, business).await?;
+    if !crate::tenancy::is_active_owner(&mut tx, subject, business).await? {
         return Err(Failure::Forbidden);
     }
     let product = repository::save(&mut tx, business, id, &input)

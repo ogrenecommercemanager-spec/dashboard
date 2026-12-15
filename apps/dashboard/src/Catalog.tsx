@@ -1,3 +1,4 @@
+import { DraftOrderForm } from "./DraftOrderForm";
 import { useState, type FormEvent } from 'react';
 import { createProduct, listProducts, updateProduct, type Product } from './catalog.generated';
 
@@ -95,6 +96,7 @@ export function Catalog() {
           </div>
         </fieldset>
       </form>
+      <DraftOrderForm key={store.id} token={store.token} business={store.id} products={products} />
     </>}
     {error && <p role="alert">{error}</p>}
     {(busy || notice) && <p role="status">{busy ? 'Working…' : notice}</p>}

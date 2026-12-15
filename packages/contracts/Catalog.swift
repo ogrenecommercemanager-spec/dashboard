@@ -19,6 +19,26 @@ struct ProductChanges: Codable {
     let name: String?
     let slug: String?
 }
+struct NewOrderLine: Codable {
+    let product_id: String
+    let quantity: Int32
+}
+struct NewOrder: Codable {
+    let items: [NewOrderLine]
+}
+struct OrderSnapshot: Codable {
+    let product_id: String
+    let quantity: Int32
+    let name: String
+    let slug: String
+    let unit_price_minor: Int32
+    let currency: String
+}
+struct DraftOrder: Codable {
+    let id: String
+    let status: String
+    let items: [OrderSnapshot]
+}
 
 func listProducts(baseURL: URL, token: String, business: UUID) async throws -> [Product] {
     var request = URLRequest(url: baseURL.appendingPathComponent("v1/products"))
@@ -59,4 +79,19 @@ func updateProduct(baseURL: URL, token: String, business: UUID, id: UUID, input:
         throw try JSONDecoder().decode(APIError.self, from: data)
     }
     return try JSONDecoder().decode(Product.self, from: data)
+}
+
+func createOrder(baseURL: URL, token: String, business: UUID, key: UUID, input: NewOrder) async throws -> DraftOrder {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/orders"))
+    request.httpMethod = "POST"
+    request.setValue(key.uuidString, forHTTPHeaderField: "Idempotency-Key")
+    request.httpBody = try JSONEncoder().encode(input)
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    request.setValue(business.uuidString, forHTTPHeaderField: "X-Business-Id")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 201 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(DraftOrder.self, from: data)
 }

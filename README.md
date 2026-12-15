@@ -1,4 +1,4 @@
-# Platform monorepo — TB-02.2
+# Platform monorepo — TB-02.4
 
 The local dashboard reads a synthetic product through Axum and PostgreSQL. On a fresh volume, Store A has Cedar Candle and Store B starts empty. Select a store to add a product or click a product name to edit it. Both buttons use public test credentials. Only run this on a trusted local machine.
 
@@ -27,3 +27,7 @@ The button issues POST followed by GET through the Vite proxy; the resulting nam
 - The catalog endpoint is available only with APP_ENV=local.
 
 See [docs/architecture](docs/architecture) and [AGENTS.md](AGENTS.md).
+
+## Local draft orders
+
+In Store A choose Cedar Candle and a quantity under Draft order. The fixture uses USD 18.00 per candle. Only priced products can be ordered. New products start unpriced. See [order checks, scope and rollback](docs/tb-02-4.md).

@@ -3,21 +3,16 @@ mod service;
 use crate::state::AppState;
 use axum::{
     extract::{rejection::JsonRejection, Path, State},
-    http::{HeaderMap, StatusCode},
+    http::StatusCode,
     response::{IntoResponse, Response},
     Json,
 };
-pub use repository::restricted;
+
 use serde_json::json;
 use service::{Changes, Failure};
 use uuid::Uuid;
 
-pub(crate) struct Context {
-    subject: &'static str,
-    business: Uuid,
-    request_id: Uuid,
-}
-
+use crate::tenancy::Context;
 fn failure(id: Uuid, error: Failure) -> Response {
     let (status, code) = match error {
         Failure::Invalid => (StatusCode::BAD_REQUEST, "INVALID_INPUT"),
@@ -33,36 +28,6 @@ fn failure(id: Uuid, error: Failure) -> Response {
     (status, Json(body)).into_response()
 }
 
-impl axum::extract::FromRequestParts<AppState> for Context {
-    type Rejection = Response;
-    async fn from_request_parts(
-        parts: &mut axum::http::request::Parts,
-        _: &AppState,
-    ) -> Result<Self, Response> {
-        let headers: &HeaderMap = &parts.headers;
-        let request_id = Uuid::new_v4();
-        let subject = match headers.get("authorization").and_then(|v| v.to_str().ok()) {
-            Some("Bearer fixture-a") => "owner-a",
-            Some("Bearer fixture-b") => "owner-b",
-            _ => return Err((
-                StatusCode::UNAUTHORIZED,
-                Json(
-                    json!({"code":"UNAUTHORIZED","message":"Unauthorized","request_id":request_id}),
-                ),
-            )
-                .into_response()),
-        };
-        let business = headers
-            .get("x-business-id")
-            .and_then(|v| v.to_str().ok()?.parse().ok())
-            .ok_or_else(|| failure(request_id, Failure::Invalid))?;
-        Ok(Self {
-            subject,
-            business,
-            request_id,
-        })
-    }
-}
 pub async fn list(State(state): State<AppState>, ctx: Context) -> Response {
     match service::list(&state.pool, ctx.subject, ctx.business).await {
         Ok(Some(products)) => Json(products).into_response(),
