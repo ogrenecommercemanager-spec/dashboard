@@ -294,3 +294,6 @@ async fn assert_clean(pool: &PgPool, backend: i32) {
     .unwrap();
     assert_eq!(clean, (backend, true, true, 0));
 }
+
+#[path = "tenant_isolation/permissions.rs"]
+mod permissions;
