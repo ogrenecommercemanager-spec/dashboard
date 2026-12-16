@@ -187,25 +187,48 @@ impl Verifier {
 mod tests {
     use super::*;
     use jsonwebtoken::{encode, EncodingKey, Header};
-    use rsa::{
-        pkcs1::EncodeRsaPrivateKey, rand_core::OsRng, traits::PublicKeyParts, RsaPrivateKey,
-    };
     use serde_json::json;
+    use std::io::Write;
+    use std::process::{Command, Stdio};
 
     #[tokio::test]
     async fn signed_identity_requires_trusted_key_project_and_current_claims() {
         let verifier = Verifier::new("synthetic-project".into()).unwrap();
-        let key = RsaPrivateKey::new(&mut OsRng, 2048).unwrap();
+        // Generate a disposable key in memory. genrsa defaults to exponent 65537.
+        let key = Command::new("openssl")
+            .args(["genrsa", "2048"])
+            .output()
+            .expect("the Firebase signature test requires openssl on PATH");
+        assert!(key.status.success());
+        let mut rsa = Command::new("openssl")
+            .args(["rsa", "-noout", "-modulus"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        rsa.stdin.take().unwrap().write_all(&key.stdout).unwrap();
+        let output = rsa.wait_with_output().unwrap();
+        assert!(output.status.success());
+        let hex = std::str::from_utf8(&output.stdout)
+            .unwrap()
+            .trim()
+            .strip_prefix("Modulus=")
+            .unwrap();
+        assert_eq!(hex.len(), 512);
+        let modulus: Vec<u8> = (0..hex.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+            .collect();
         let public = json!({"keys":[{
             "kty":"RSA","kid":"test","alg":"RS256","use":"sig",
-            "n":URL_SAFE_NO_PAD.encode(key.n().to_bytes_be()),
-            "e":URL_SAFE_NO_PAD.encode(key.e().to_bytes_be())
+            "n":URL_SAFE_NO_PAD.encode(modulus),
+            "e":URL_SAFE_NO_PAD.encode([1, 0, 1])
         }]});
         *verifier.cache.lock().await = Some((
             Instant::now() + Duration::from_secs(60),
             serde_json::from_value(public).unwrap(),
         ));
-        let signing = EncodingKey::from_rsa_der(key.to_pkcs1_der().unwrap().as_bytes());
+        let signing = EncodingKey::from_rsa_pem(&key.stdout).unwrap();
         let mut header = Header::new(Algorithm::RS256);
         header.kid = Some("test".into());
         let now = jsonwebtoken::get_current_timestamp();
