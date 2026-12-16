@@ -21,8 +21,11 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
     .unwrap();
     // A new table requires an explicit decision about its access and tests.
     let expected = [
+        "agent_controls",
+        "agent_events",
         "audit_events",
         "businesses",
+        "delegated_agent_grants",
         "invitations",
         "memberships",
         "order_items",
@@ -57,6 +60,26 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
         for (name, read, insert, update, reference) in columns {
             let column = name.as_str();
             let may_insert = match table.as_str() {
+                "agent_controls" => true,
+                "agent_events" => matches!(
+                    column,
+                    "id" | "business_id"
+                        | "actor_id"
+                        | "grant_id"
+                        | "product_id"
+                        | "request_id"
+                        | "action"
+                        | "description"
+                        | "slot"
+                ),
+                "delegated_agent_grants" => matches!(
+                    column,
+                    "id" | "business_id"
+                        | "product_id"
+                        | "membership_id"
+                        | "granted_by"
+                        | "token_hash"
+                ),
                 "invitations" => matches!(
                     column,
                     "id" | "business_id" | "invited_by" | "email" | "role" | "code_hash"
@@ -82,7 +105,9 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
                 "businesses" | "orders" | "order_items" | "outbox_events" => true,
                 _ => false,
             };
-            let may_update = (table == "memberships" && matches!(column, "role" | "status"))
+            let may_update = (table == "agent_controls" && column == "mode")
+                || (table == "delegated_agent_grants" && column == "revoked_at")
+                || (table == "memberships" && matches!(column, "role" | "status"))
                 || (table == "invitations"
                     && matches!(column, "accepted_at" | "accepted_by" | "cancelled_at"))
                 || table == "products"

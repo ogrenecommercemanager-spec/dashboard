@@ -6,6 +6,7 @@ Compose runs migrations and fixture setup before starting the API as platform_ru
 
 ## Engineering records
 
+- [TB-03.4 delegated description drafts](docs/tb-03-4.md)
 - [TB-03.3 staff role changes and immediate removal](docs/tb-03-3.md)
 
 - [TB-03.2 staff invitations, permissions and test instructions](docs/tb-03-2.md)

@@ -45,6 +45,7 @@ test('invite both staff roles, verify recipient, edit catalog with limited right
     await expect(button('Sage')).toBeVisible();
     await expect(page.getByText(invite.email + ' · ' + invite.role)).toBeVisible();
     await button('Sage').click();
+    await expect(page.getByRole('heading', { name: 'Agent access' })).toHaveCount(0);
     await expect(page.getByLabel('Price (USD)')).toHaveCount(0);
     await page.getByLabel('Slug').fill('sage-' + invite.role);
     await button('Save changes').click();

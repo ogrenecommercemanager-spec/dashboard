@@ -1,3 +1,4 @@
+import { Agents } from './Agents';
 import { PriceInput } from './PriceInput';
 import { DraftOrderForm } from "./DraftOrderForm";
 import { useEffect, useState, type FormEvent } from 'react';
@@ -101,7 +102,7 @@ export function Catalog({ active, principal, onDenied }: {onDenied?:()=>void;act
     }
   }
 
-  return <section>
+  return <><section>
     <h2>Products</h2>
     {!active && <><p>Choose a local test owner.</p>
     {stores.map(s => <button key={s.id} disabled={busy} aria-pressed={store === s}
@@ -132,5 +133,8 @@ export function Catalog({ active, principal, onDenied }: {onDenied?:()=>void;act
     </>}
     {error && <p role="alert">{error}</p>}
     {(busy || notice) && <p role="status">{busy ? 'Working…' : notice}</p>}
-  </section>;
+  </section>
+    {active && permissions.includes('agents.manage') &&
+      <Agents key={active.id} token={active.token} business={active.id} products={products} onDenied={onDenied}/>}
+  </>;
 }

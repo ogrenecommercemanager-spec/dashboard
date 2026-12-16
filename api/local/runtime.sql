@@ -18,3 +18,8 @@ GRANT INSERT(invitation_id) ON audit_events TO platform_runtime;
 GRANT UPDATE(role,status) ON memberships TO platform_runtime;
 GRANT UPDATE(cancelled_at) ON invitations TO platform_runtime;
 GRANT INSERT(membership_id) ON audit_events TO platform_runtime;
+GRANT SELECT, INSERT, UPDATE(mode) ON agent_controls TO platform_runtime;
+GRANT SELECT, INSERT(id,business_id,product_id,membership_id,granted_by,token_hash),
+ UPDATE(revoked_at) ON delegated_agent_grants TO platform_runtime;
+GRANT SELECT, INSERT(id,business_id,actor_id,grant_id,product_id,request_id,action,description,slot)
+ ON agent_events TO platform_runtime;

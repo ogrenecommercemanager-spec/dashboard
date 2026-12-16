@@ -36,6 +36,16 @@ fn configure(state: AppState, verifier: Option<crate::firebase::Verifier>) -> Ro
     let router = if let Some(auth) = verifier {
         assert!(state.local_only);
         router
+            .route(
+                "/v1/agent-grants",
+                get(crate::agents::state).post(crate::agents::grant),
+            )
+            .route(
+                "/v1/agent-grants/{id}",
+                axum::routing::delete(crate::agents::revoke),
+            )
+            .route("/v1/agent-mode", post(crate::agents::mode))
+            .route("/v1/agent/description-drafts", post(crate::agents::draft))
             .route("/v1/memberships", get(crate::team::members))
             .route(
                 "/v1/memberships/{id}",
