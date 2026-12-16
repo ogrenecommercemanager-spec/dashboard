@@ -1,5 +1,7 @@
 # OEM platform
 
+[Wave A walkthrough and local acceptance results](docs/tb-03-9.md)
+
 The local dashboard reads a synthetic product through Axum and PostgreSQL. On a fresh volume, Store A has Cedar Candle and Store B starts empty. Select a store to add a product or click a product name to edit it. Both buttons use public test credentials. Only run this on a trusted local machine.
 
 Compose runs migrations and fixture setup before starting the API as platform_runtime. See [write checks and rollback](docs/tb-02-2.md).
