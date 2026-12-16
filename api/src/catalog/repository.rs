@@ -6,6 +6,10 @@ pub struct Product {
     pub(super) id: Uuid,
     name: String,
     slug: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unit_price_minor: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    currency: Option<String>,
 }
 
 pub async fn products(
@@ -15,7 +19,7 @@ pub async fn products(
     limit: i64,
 ) -> Result<Vec<Product>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT id,name,slug FROM products WHERE business_id=$1
+        "SELECT id,name,slug,unit_price_minor,currency FROM products WHERE business_id=$1
         AND ($2::uuid IS NULL OR id>$2) ORDER BY id LIMIT $3",
     )
     .bind(business)
@@ -32,16 +36,18 @@ pub async fn save(
     input: &super::service::Changes,
 ) -> Result<Option<Product>, sqlx::Error> {
     let query = if id.is_some() {
-        "UPDATE products SET name=coalesce($3,name),slug=coalesce($4,slug)
-  WHERE business_id=$1 AND id=$2 RETURNING id,name,slug"
+        "UPDATE products SET name=coalesce($3,name),slug=coalesce($4,slug),
+    unit_price_minor=coalesce($5,unit_price_minor),currency=CASE WHEN $5 IS NULL THEN currency ELSE 'USD' END
+  WHERE business_id=$1 AND id=$2 AND ($5 IS NULL OR currency IS NULL OR currency='USD') RETURNING id,name,slug,unit_price_minor,currency"
     } else {
-        "INSERT INTO products(business_id,id,name,slug) VALUES ($1,$2,$3,$4) RETURNING id,name,slug"
+        "INSERT INTO products(business_id,id,name,slug,unit_price_minor,currency) VALUES ($1,$2,$3,$4,$5,CASE WHEN $5 IS NOT NULL THEN 'USD' END) RETURNING id,name,slug,unit_price_minor,currency"
     };
     sqlx::query_as(query)
         .bind(business)
         .bind(id.unwrap_or_else(Uuid::new_v4))
         .bind(&input.name)
         .bind(&input.slug)
+        .bind(input.unit_price_minor)
         .fetch_optional(db)
         .await
 }

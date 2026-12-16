@@ -62,16 +62,23 @@ export function Catalog({ active, principal }: {active?: Store; principal?: stri
     setNotice('');
     setError('');
     if (!name) return setError('Enter a product name.');
+    const raw = String(data.get('price') ?? '').trim();
+    if (raw && !/^\d+([.]\d{1,2})?$/.test(raw)) return setError('Enter dollars and up to two cents digits.');
+    const [whole, fraction = ''] = raw.split('.');
+    const cents = raw ? Number(whole + fraction.padEnd(2, '0')) : undefined;
+    if (cents !== undefined && cents > 2147483647) return setError('Price exceeds the supported range.');
+    const price = cents !== undefined && cents !== editing?.unit_price_minor ? {unit_price_minor:cents} : {};
     const changes = {
+      ...price,
       ...(name !== editing?.name && { name }),
       ...(slug !== editing?.slug && { slug }),
     };
-    if (!Object.keys(changes).length) return setError('Change the name or slug before saving.');
+    if (!Object.keys(changes).length) return setError('Change the name, slug or price before saving.');
     setBusy(true);
     try {
       const saved = editing
         ? await updateProduct(store.token, store.id, editing.id, changes)
-        : await createProduct(store.token, store.id, { name, slug });
+        : await createProduct(store.token, store.id, { name, slug, ...price });
       setProducts(editing ? products.map(p => p.id === saved.id ? saved : p) : [saved, ...products]);
       form.reset();
       select();
@@ -94,7 +101,7 @@ export function Catalog({ active, principal }: {active?: Store; principal?: stri
       <h3>{store.label} catalog</h3>
       {products.length ? <ul>{products.map(p => <li key={p.id}>
         <button disabled={busy} onClick={() => select(p)}>{p.name}</button>
-        <small> /{p.slug}</small>
+        <small> /{p.slug} · {p.unit_price_minor == null ? 'No price' : p.currency + ' ' + (p.unit_price_minor / 100).toFixed(2)}</small>
       </li>)}</ul> : <p>No products yet.</p>}
       {cursor && <button disabled={busy} onClick={() => load(store, cursor)}>Load more products</button>}
       <form key={editing?.id ?? 'new'} onSubmit={save}>
@@ -104,13 +111,18 @@ export function Catalog({ active, principal }: {active?: Store; principal?: stri
           <label>Slug <input name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*"
             title="Use lowercase letters and numbers separated by single hyphens"
             defaultValue={editing?.slug} /></label>
+          {(!editing?.currency || editing.currency === 'USD') && <label>Price (USD)
+            <input name="price" inputMode="decimal" placeholder="12.50" required={editing?.unit_price_minor != null}
+              defaultValue={editing?.unit_price_minor == null ? '' : (editing.unit_price_minor / 100).toFixed(2)} />
+            <small>Set a price to include this product in draft orders.</small>
+          </label>}
           <div>
             <button type="submit">{editing ? 'Save changes' : 'Create product'}</button>
             {editing && <button type="button" onClick={() => select()}>Cancel</button>}
           </div>
         </fieldset>
       </form>
-      <DraftOrderForm key={store.id} principal={principal} token={store.token} business={store.id} products={products} />
+      <DraftOrderForm key={store.id} principal={principal} token={store.token} business={store.id} products={products.filter(p => p.unit_price_minor != null)} />
     </>}
     {error && <p role="alert">{error}</p>}
     {(busy || notice) && <p role="status">{busy ? 'Working…' : notice}</p>}

@@ -44,8 +44,13 @@ pub struct Changes {
     pub name: Option<String>,
     #[serde(default, deserialize_with = "present")]
     pub slug: Option<String>,
+    #[serde(default, deserialize_with = "price")]
+    pub unit_price_minor: Option<i32>,
 }
 
+fn price<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<i32>, D::Error> {
+    <i32 as serde::Deserialize>::deserialize(d).map(Some)
+}
 // A missing PATCH field is unchanged. Explicit null is invalid.
 fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
     <String as serde::Deserialize>::deserialize(d).map(Some)
@@ -73,7 +78,8 @@ pub async fn save(
     request_id: Uuid,
 ) -> Result<Product, Failure> {
     input.name = input.name.map(|s| s.trim().to_owned());
-    if (input.name.is_none() && input.slug.is_none())
+    if input.unit_price_minor.is_some_and(|v| v < 0)
+        || (input.name.is_none() && input.slug.is_none() && input.unit_price_minor.is_none())
         || (id.is_none() && (input.name.is_none() || input.slug.is_none()))
         || input
             .name

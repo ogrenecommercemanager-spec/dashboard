@@ -60,7 +60,10 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
                 "memberships" => {
                     matches!(column, "id" | "user_id" | "business_id" | "role" | "status")
                 }
-                "products" => matches!(column, "id" | "business_id" | "name" | "slug"),
+                "products" => matches!(
+                    column,
+                    "id" | "business_id" | "name" | "slug" | "unit_price_minor" | "currency"
+                ),
                 "audit_events" => matches!(
                     column,
                     "business_id" | "actor_id" | "product_id" | "action" | "request_id"
@@ -68,7 +71,8 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
                 "businesses" | "orders" | "order_items" | "outbox_events" => true,
                 _ => false,
             };
-            let may_update = table == "products" && matches!(column, "name" | "slug");
+            let may_update = table == "products"
+                && matches!(column, "name" | "slug" | "unit_price_minor" | "currency");
             assert_eq!(
                 (read, insert, update, reference),
                 (table != "audit_events", may_insert, may_update, false),

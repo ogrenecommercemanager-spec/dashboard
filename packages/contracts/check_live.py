@@ -117,6 +117,16 @@ def owners(port):
             check(port, "GET", PRODUCTS, 200 if allowed else 403, **scope)
             check(port, "POST", PRODUCTS, 201 if allowed else 403,
                   {"name":"Example","slug":"example"}, **scope)
+    scope = dict(firebase=accounts[0][0], business=accounts[0][1]["id"])
+    product = check(port, "GET", PRODUCTS, 200, **scope)[0][0]
+    target = PRODUCTS + "/" + product["id"]
+    for bad in [-1, 1.25, None, 2147483648]:
+        check(port, "PATCH", target, 400, {"unit_price_minor": bad}, **scope)
+    saved = check(port, "PATCH", target, 200, {"unit_price_minor": 1299}, **scope)[0]
+    assert saved["unit_price_minor"] == 1299 and saved["currency"] == "USD"
+    draft = {"items": [{"product_id": saved["id"], "quantity": 2}]}
+    order = check(port, "POST", ORDERS, 201, draft, key=str(uuid4()), **scope)[0]
+    assert order["items"][0]["unit_price_minor"] == 1299
     expected = {(p, m, status) for p in OWNER for m, op in SPEC["paths"][p].items()
                 for status in op["responses"] if not status.startswith("5")}
     assert expected <= covered, expected - covered

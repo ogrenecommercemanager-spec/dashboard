@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "OEM local merchant API",
-    "version": "0.5.0"
+    "version": "0.6.0"
   },
   "paths": {
     "/v1/products": {
@@ -519,6 +519,17 @@
           },
           "slug": {
             "type": "string"
+          },
+          "unit_price_minor": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Integer minor units. Writes use USD cents. Omit to preserve an existing price."
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
           }
         },
         "additionalProperties": false
@@ -555,6 +566,13 @@
           "slug": {
             "type": "string",
             "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "unit_price_minor": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Integer minor units. Writes use USD cents. Omit to preserve an existing price."
           }
         },
         "minProperties": 1,
@@ -574,6 +592,13 @@
           "slug": {
             "type": "string",
             "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "unit_price_minor": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Integer minor units. Writes use USD cents. Omit to preserve an existing price."
           }
         },
         "minProperties": 1

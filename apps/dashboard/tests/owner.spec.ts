@@ -30,9 +30,13 @@ test('owner onboarding and account isolation', async ({ page }) => {
     await expect(page.getByRole('heading', {name: name + ' catalog'})).toBeVisible();
     await expect(page.getByRole('combobox')).toHaveCount(0);
     await page.getByLabel('Product name').fill(name + ' sample');
+    await page.getByLabel('Price (USD)').fill('12.35');
     await page.getByLabel('Slug').fill('sample');
     await page.getByRole('button', {name:'Create product'}).click();
     await expect(page.getByText('Product created.')).toBeVisible();
+    await page.getByLabel('Quantity').fill('2');
+    await page.getByRole('button', {name:'Create draft order'}).click();
+    await expect(page.getByText('2 × ' + name + ' sample at USD 12.35 each')).toBeVisible();
     await page.getByRole('button', {name:'Sign out'}).click();
     await expect(page.getByText(name + ' sample', {exact:true})).toHaveCount(0);
   }

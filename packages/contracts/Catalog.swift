@@ -5,6 +5,8 @@ struct Product: Codable {
     let id: String
     let name: String
     let slug: String
+    let unit_price_minor: Int32?
+    let currency: String?
 }
 struct APIError: Error, Codable {
     let code: String
@@ -14,10 +16,12 @@ struct APIError: Error, Codable {
 struct NewProduct: Codable {
     let name: String
     let slug: String
+    let unit_price_minor: Int32?
 }
 struct ProductChanges: Codable {
     let name: String?
     let slug: String?
+    let unit_price_minor: Int32?
 }
 struct NewOrderLine: Codable {
     let product_id: String
