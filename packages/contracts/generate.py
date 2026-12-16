@@ -26,7 +26,8 @@ for name, schema in spec['components']['schemas'].items():
 for path, operations in spec['paths'].items():
     for method, op in operations.items():
         fn = op['operationId']
-        header = op['parameters'][0]['name']
+        header = 'X-Business-Id'
+        scoped = any(p['name'] == header for p in op['parameters'])
         status, = [code for code in op['responses'] if code.startswith('2')]
         response = op['responses'][status]['content']['application/json']['schema']
         model = response.get('items', response)['$ref'].split('/')[-1]
@@ -90,6 +91,10 @@ func listProducts(baseURL: URL, token: String, business: UUID) async throws -> [
 }}
 """
             continue
+        scope = ', business: string' if scoped else ''
+        swift_scope = ', business: UUID' if scoped else ''
+        ts_header = f", '{header}': business" if scoped else ''
+        swift_header = f'\n    request.setValue(business.uuidString, forHTTPHeaderField: "{header}")' if scoped else ''
         args = swift_args = body = swift_body = ''
         if '{id}' in path:
             args = ', id: string'
@@ -111,22 +116,21 @@ func listProducts(baseURL: URL, token: String, business: UUID) async throws -> [
         swift_path = path[1:].replace('{id}', r'\(id.uuidString)')
         result = f'[{model}]' if many else model
         ts += f"""
-export async function {fn}(token: string, business: string{args}): Promise<{model}{'[]' if many else ''}> {{
+export async function {fn}(token: string{scope}{args}): Promise<{model}{'[]' if many else ''}> {{
   const response = await fetch(`{ts_path}`, {{
     method: '{method.upper()}',{body}
-    headers: {{ {ts_key}Authorization: 'Bearer ' + token, '{header}': business, 'Content-Type': 'application/json' }}
+    headers: {{ {ts_key}Authorization: 'Bearer ' + token{ts_header}, 'Content-Type': 'application/json' }}
   }});
   if (response.status !== {status}) throw await response.json() as APIError;
   return response.json();
 }}
 """
         swift += f"""
-func {fn}(baseURL: URL, token: String, business: UUID{swift_args}) async throws -> {result} {{
+func {fn}(baseURL: URL, token: String{swift_scope}{swift_args}) async throws -> {result} {{
     var request = URLRequest(url: baseURL.appendingPathComponent("{swift_path}"))
     request.httpMethod = "{method.upper()}"{swift_key}{swift_body}
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
-    request.setValue(business.uuidString, forHTTPHeaderField: "{header}")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization"){swift_header}
     let (data, response) = try await URLSession.shared.data(for: request)
     guard (response as? HTTPURLResponse)?.statusCode == {status} else {{
         throw try JSONDecoder().decode(APIError.self, from: data)

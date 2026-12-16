@@ -7,6 +7,9 @@ export type NewOrderLine = { product_id: string; quantity: number };
 export type NewOrder = { items: NewOrderLine[] };
 export type OrderSnapshot = { product_id: string; quantity: number; name: string; slug: string; unit_price_minor: number; currency: string };
 export type DraftOrder = { id: string; status: string; items: OrderSnapshot[] };
+export type Profile = { id: string };
+export type Business = { id: string; name: string };
+export type NewBusiness = { name: string };
 
 export async function listProductsPage(token: string, business: string, cursor?: string, limit = 25) {
   const query = new URLSearchParams({ limit: String(limit) });
@@ -55,6 +58,34 @@ export async function createOrder(token: string, business: string, key: string, 
     method: 'POST',
     body: JSON.stringify(input),
     headers: { 'Idempotency-Key': key, Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 201) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function getMe(token: string): Promise<Profile> {
+  const response = await fetch(`/v1/me`, {
+    method: 'GET',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function listBusinesses(token: string): Promise<Business[]> {
+  const response = await fetch(`/v1/businesses`, {
+    method: 'GET',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function createBusiness(token: string, key: string, input: NewBusiness): Promise<Business> {
+  const response = await fetch(`/v1/businesses`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+    headers: { 'Idempotency-Key': key, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
   });
   if (response.status !== 201) throw await response.json() as APIError;
   return response.json();

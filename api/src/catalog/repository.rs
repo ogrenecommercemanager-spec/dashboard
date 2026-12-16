@@ -54,7 +54,7 @@ pub async fn audit(
     request_id: Uuid,
 ) -> Result<(), sqlx::Error> {
     sqlx::query("INSERT INTO audit_events(business_id,actor_id,product_id,action,request_id)
- VALUES ($1,(SELECT id FROM users WHERE auth_provider='local' AND provider_subject=current_setting('app.subject')),$2,$3,$4)")
+ VALUES ($1,(SELECT id FROM users WHERE auth_provider=identity_provider() AND provider_subject=current_setting('app.subject')),$2,$3,$4)")
  .bind(business).bind(product).bind(action).bind(request_id).execute(db).await?;
     Ok(())
 }

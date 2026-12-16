@@ -1,0 +1,122 @@
+import { useEffect, useState, useMemo, type FormEvent } from 'react';
+import { initializeApp } from 'firebase/app';
+import { initializeAuth, inMemoryPersistence, connectAuthEmulator, onIdTokenChanged,
+  createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
+import { getMe, listBusinesses, createBusiness, type Business } from './catalog.generated';
+import { Catalog } from './Catalog';
+import './owner.css';
+
+function start() {
+  const app = initializeApp({projectId: 'demo-oem-031', apiKey: 'demo-only'});
+  const auth = initializeAuth(app, {persistence: inMemoryPersistence});
+  connectAuthEmulator(auth, 'http://127.0.0.1:19099', {disableWarnings: true});
+  return auth;
+}
+let session: ReturnType<typeof start> | undefined;
+
+export function Owner() {
+  const auth = session ??= start();
+  const [identity, setIdentity] = useState<{user:User} | null>(null);
+  const user = identity?.user;
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => onIdTokenChanged(auth, user => setIdentity(user ? {user} : null)), [auth]);
+
+  async function enter(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const action = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value');
+    const login = action === 'new' ? createUserWithEmailAndPassword : signInWithEmailAndPassword;
+    setBusy(true);
+    setError('');
+    try {
+      await login(auth, String(form.get('email')).trim(), String(form.get('password')));
+    } catch {
+      setError('Could not access this account. Check your details and the local emulator.');
+    } finally { setBusy(false); }
+  }
+
+  return <main className="owner">
+    <header><strong>OEM</strong><small>Local test workspace</small>
+      {user && <button onClick={() => signOut(auth)}>Sign out</button>}
+    </header>
+    {identity ? <Workspace key={identity.user.uid} session={identity} /> :
+      <form onSubmit={enter}>
+        <h1>Owner sign-in</h1>
+        <p>Use a disposable email and password for this local demo.</p>
+        <label>Email<input name="email" type="email" autoComplete="off" required /></label>
+        <label>Password<input name="password" type="password" minLength={6} required /></label>
+        <button disabled={busy}>Sign in</button>
+        <button disabled={busy} value="new">Create account</button>
+        {error && <p role="alert">{error}</p>}
+      </form>}
+  </main>;
+}
+
+function Workspace({ session }: {session: {user: User}}) {
+  const {user} = session;
+  const [account, setAccount] = useState<{id:string; token:string; stores:Business[]}>();
+  const [index, setIndex] = useState(0);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const active = useMemo(() => {
+    const store = account?.stores[index];
+    return account && store ? {id:store.id, label:store.name, token:account.token} : undefined;
+  }, [account, index]);
+
+  function report(e: unknown) {
+    const ref = (e as {request_id?:string})?.request_id;
+    setError('Could not confirm the result. Please retry.' + (ref ? ' Request ID ' + ref : ''));
+  }
+  useEffect(() => {
+    let current = true;
+    async function open() {
+      const token = await user.getIdToken();
+      const {id} = await getMe(token);
+      const stores = await listBusinesses(token);
+      if (current) setAccount({id,token,stores});
+    }
+    open().catch(e => { if (current) report(e); });
+    return () => { current = false; };
+  }, [session,retry]);
+
+  async function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!account || busy) return;
+    const name = String(new FormData(event.currentTarget).get('name')).trim();
+    if (!name) return setError('Enter a business name.');
+    setBusy(true);
+    setError('');
+    const slot = 'owner-create:' + account.id + ':' + name;
+    try {
+      const key = sessionStorage.getItem(slot) ?? crypto.randomUUID();
+      sessionStorage.setItem(slot,key);
+      const token = await user.getIdToken();
+      const created = await createBusiness(token,key,{name});
+      const stores = await listBusinesses(token);
+      const selected = stores.findIndex(s => s.id === created.id);
+      if (selected < 0) throw Error();
+      sessionStorage.removeItem(slot);
+      setIndex(selected);
+      setAccount({...account,token,stores});
+    } catch (e) { report(e); }
+    finally { setBusy(false); }
+  }
+  return <>
+    {error && <p role="alert">{error}</p>}
+    {!account ? error ? <button onClick={() => {setError(''); setRetry(retry+1);}}>Retry</button> :
+      <p role="status">Opening your workspace…</p> :
+      active ? <>
+        <h1>{active.label}</h1>
+        {account.stores.length > 1 && <label>Business<select value={index} onChange={e => setIndex(Number(e.target.value))}>
+          {account.stores.map((store,i) => <option key={store.id} value={i}>{store.name}</option>)}
+        </select></label>}
+        <Catalog key={active.id} active={active} principal={account.id} />
+      </> : <form onSubmit={create}>
+        <h1>Create your business</h1>
+        <label>Business name<input name="name" required maxLength={100} /></label>
+        <button disabled={busy}>{busy ? 'Creating…' : 'Create business'}</button>
+      </form>}
+  </>;
+}

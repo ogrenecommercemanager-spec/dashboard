@@ -13,14 +13,14 @@ pub async fn claim(
     let id = Uuid::new_v4();
     let inserted = sqlx::query(
         "INSERT INTO orders(id,business_id,actor_id,request_id,idempotency_key)
-         SELECT $1,$2,id,$3,$4 FROM users WHERE auth_provider='local' AND provider_subject=$5
+         SELECT $1,$2,id,$3,$4 FROM users WHERE auth_provider=identity_provider() AND provider_subject=$5
          ON CONFLICT (business_id,actor_id,idempotency_key) DO NOTHING",
     )
     .bind(id)
     .bind(ctx.business)
     .bind(ctx.request_id)
     .bind(key)
-    .bind(ctx.subject)
+    .bind(&ctx.subject.uid)
     .execute(&mut *db)
     .await?;
     if inserted.rows_affected() == 1 {
@@ -29,11 +29,11 @@ pub async fn claim(
     let existing = sqlx::query_scalar(
         "SELECT o.id FROM orders o JOIN users u ON u.id=o.actor_id
          WHERE o.business_id=$1 AND o.idempotency_key=$2
-         AND u.auth_provider='local' AND u.provider_subject=$3",
+         AND u.auth_provider=identity_provider() AND u.provider_subject=$3",
     )
     .bind(ctx.business)
     .bind(key)
-    .bind(ctx.subject)
+    .bind(&ctx.subject.uid)
     .fetch_one(db)
     .await?;
     Ok((existing, false))

@@ -37,7 +37,7 @@ pub async fn list(
     let Ok(Query(page)) = query else {
         return failure(ctx.request_id, Failure::Invalid);
     };
-    match service::list(&state.pool, ctx.subject, ctx.business, page).await {
+    match service::list(&state.pool, &ctx.subject, ctx.business, page).await {
         Ok((products, next)) => {
             let mut response = Json(products).into_response();
             if let Some(id) = next {
@@ -72,7 +72,7 @@ async fn write(state: AppState, ctx: Context, id: Option<Uuid>, input: Input) ->
     };
     match service::save(
         &state.pool,
-        ctx.subject,
+        &ctx.subject,
         ctx.business,
         id,
         input,

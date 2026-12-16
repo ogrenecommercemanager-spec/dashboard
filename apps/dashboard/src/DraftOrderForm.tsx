@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { createOrder, type DraftOrder, type NewOrder, type Product } from './catalog.generated';
 
-type Props = { token: string; business: string; products: Product[] };
+type Props = { principal?: string; token: string; business: string; products: Product[] };
 type Attempt = { key: string; input: NewOrder };
 
-export function DraftOrderForm({ token, business, products }: Props) {
-  const storageKey = 'local-order:' + business;
+export function DraftOrderForm({ principal, token, business, products }: Props) {
+  const storageKey = (principal ? 'owner-order:' + principal + ':' : 'local-order:') + business;
   const [pending, setPending] = useState<Attempt | null>(() =>
     JSON.parse(sessionStorage.getItem(storageKey) ?? 'null'));
   const [order, setOrder] = useState<DraftOrder>();

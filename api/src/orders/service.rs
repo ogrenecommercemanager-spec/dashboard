@@ -63,8 +63,8 @@ pub async fn create(
         return Err(Failure::Invalid);
     }
     let mut tx = pool.begin().await?;
-    tenancy::set_context(&mut tx, ctx.subject, ctx.business).await?;
-    if !tenancy::is_active_owner(&mut tx, ctx.subject, ctx.business).await? {
+    tenancy::set_context(&mut tx, &ctx.subject, ctx.business).await?;
+    if !tenancy::is_active_owner(&mut tx, &ctx.subject, ctx.business).await? {
         return Err(Failure::Forbidden);
     }
     let (id, fresh) = repository::claim(&mut tx, ctx, key).await?;

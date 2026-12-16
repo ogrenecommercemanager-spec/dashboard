@@ -6,6 +6,9 @@ Compose runs migrations and fixture setup before starting the API as platform_ru
 
 ## Engineering records
 
+- [TB-03.1 local owner sign-in and business creation](docs/tb-03-1.md)
+- [PRD 03 implementation plan](docs/prd-03-plan.md)
+
 - [PRD 02 closeout and verification](docs/prd-02-closeout.md)
 - [How OEM works after PRDs 1 and 2](docs/prd-01-02-guide.md)
 - [PRD 03 handoff](docs/prd-03-handoff.md)

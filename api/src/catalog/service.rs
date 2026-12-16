@@ -11,7 +11,7 @@ pub struct Page {
 
 pub async fn list(
     pool: &PgPool,
-    subject: &str,
+    subject: &crate::tenancy::Identity,
     business: Uuid,
     page: Page,
 ) -> Result<(Vec<Product>, Option<Uuid>), Failure> {
@@ -66,7 +66,7 @@ impl From<sqlx::Error> for Failure {
 
 pub async fn save(
     pool: &PgPool,
-    subject: &str,
+    subject: &crate::tenancy::Identity,
     business: Uuid,
     id: Option<Uuid>,
     mut input: Changes,

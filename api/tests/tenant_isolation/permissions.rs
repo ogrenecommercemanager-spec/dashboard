@@ -56,6 +56,10 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
         for (name, read, insert, update, reference) in columns {
             let column = name.as_str();
             let may_insert = match table.as_str() {
+                "users" => matches!(column, "id" | "auth_provider" | "provider_subject"),
+                "memberships" => {
+                    matches!(column, "id" | "user_id" | "business_id" | "role" | "status")
+                }
                 "products" => matches!(column, "id" | "business_id" | "name" | "slug"),
                 "audit_events" => matches!(
                     column,

@@ -1,3 +1,4 @@
+import { Owner } from './Owner';
 import { Catalog } from "./Catalog";
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -32,4 +33,4 @@ function App() {
   </main>;
 }
 
-createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>);
+createRoot(document.getElementById('root')!).render(<React.StrictMode>{import.meta.env.DEV && import.meta.env.VITE_OWNER === '1' ? <Owner /> : <App />}</React.StrictMode>);

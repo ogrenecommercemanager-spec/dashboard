@@ -12,6 +12,12 @@ use crate::{
 };
 
 pub fn create_router(state: AppState) -> Router {
+    configure(state, None)
+}
+pub fn owner_router(state: AppState, verifier: crate::firebase::Verifier) -> Router {
+    configure(state, Some(verifier))
+}
+fn configure(state: AppState, verifier: Option<crate::firebase::Verifier>) -> Router {
     let router = Router::new();
     let router = if state.local_only {
         router
@@ -27,11 +33,23 @@ pub fn create_router(state: AppState) -> Router {
     } else {
         router
     };
+    let router = if let Some(auth) = verifier {
+        assert!(state.local_only);
+        router
+            .route("/v1/me", get(crate::onboarding::me))
+            .route(
+                "/v1/businesses",
+                get(crate::onboarding::list).post(crate::onboarding::create),
+            )
+            .layer(axum::Extension(auth))
+    } else {
+        router
+            .route("/v1/dev/seed-business", post(handlers::seed_business))
+            .route("/v1/dev/businesses/{id}", get(handlers::get_business))
+    };
     router
         .route("/healthz", get(|| async { "ok" }))
         .route("/readyz", get(database_readiness))
-        .route("/v1/dev/seed-business", post(handlers::seed_business))
-        .route("/v1/dev/businesses/{id}", get(handlers::get_business))
         .layer(axum::middleware::from_fn(crate::error::trace))
         .with_state(state)
 }

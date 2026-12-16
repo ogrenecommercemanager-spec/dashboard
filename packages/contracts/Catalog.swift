@@ -39,6 +39,16 @@ struct DraftOrder: Codable {
     let status: String
     let items: [OrderSnapshot]
 }
+struct Profile: Codable {
+    let id: String
+}
+struct Business: Codable {
+    let id: String
+    let name: String
+}
+struct NewBusiness: Codable {
+    let name: String
+}
 
 func listProductsPage(baseURL: URL, token: String, business: UUID, cursor: UUID? = nil,
                       limit: Int = 25) async throws -> (items: [Product], nextCursor: UUID?) {
@@ -110,4 +120,42 @@ func createOrder(baseURL: URL, token: String, business: UUID, key: UUID, input: 
         throw try JSONDecoder().decode(APIError.self, from: data)
     }
     return try JSONDecoder().decode(DraftOrder.self, from: data)
+}
+
+func getMe(baseURL: URL, token: String) async throws -> Profile {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/me"))
+    request.httpMethod = "GET"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(Profile.self, from: data)
+}
+
+func listBusinesses(baseURL: URL, token: String) async throws -> [Business] {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/businesses"))
+    request.httpMethod = "GET"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode([Business].self, from: data)
+}
+
+func createBusiness(baseURL: URL, token: String, key: UUID, input: NewBusiness) async throws -> Business {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/businesses"))
+    request.httpMethod = "POST"
+    request.setValue(key.uuidString, forHTTPHeaderField: "Idempotency-Key")
+    request.httpBody = try JSONEncoder().encode(input)
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 201 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(Business.self, from: data)
 }

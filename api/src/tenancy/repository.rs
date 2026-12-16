@@ -3,12 +3,12 @@ use uuid::Uuid;
 
 pub async fn set_context(
     db: &mut PgConnection,
-    subject: &str,
+    subject: &super::Identity,
     business: Uuid,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query("SELECT set_config('app.subject',$1,true), set_config('app.business_id',$2,true)")
-        .bind(subject)
-        .bind(business.to_string())
+    sqlx::query("SELECT set_config('app.subject',$1,true), set_config('app.business_id',$2,true), set_config('app.provider',$3,true)")
+        .bind(&subject.uid)
+        .bind(business.to_string()).bind(subject.provider)
         .execute(db)
         .await?;
     Ok(())
@@ -16,16 +16,16 @@ pub async fn set_context(
 
 pub async fn is_active_owner(
     db: &mut PgConnection,
-    subject: &str,
+    subject: &super::Identity,
     business: Uuid,
 ) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar(
         "SELECT EXISTS (
  SELECT FROM memberships m JOIN users u ON u.id=m.user_id
- WHERE u.auth_provider='local' AND u.provider_subject=$1 AND m.business_id=$2
+ WHERE u.auth_provider=identity_provider() AND u.provider_subject=$1 AND m.business_id=$2
  AND m.status='active' AND m.role='owner')",
     )
-    .bind(subject)
+    .bind(&subject.uid)
     .bind(business)
     .fetch_one(db)
     .await

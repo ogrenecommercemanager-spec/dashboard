@@ -23,9 +23,11 @@ def schema_check(value, schema):
     Draft4Validator(root, format_checker=FormatChecker()).validate(value)
 
 
-def check(port, method, path, expected, data=None, *, business=A, token="a", key=None):
+def check(port, method, path, expected, data=None, *, business=A, token="a", key=None, firebase=None):
     headers = {"Content-Type": "application/json", "X-Request-Id": "untrusted"}
-    if token:
+    if firebase:
+        headers["Authorization"] = "Bearer " + firebase
+    elif token:
         headers["Authorization"] = "Bearer fixture-" + token
     if business:
         headers["X-Business-Id"] = business
@@ -66,6 +68,59 @@ def check(port, method, path, expected, data=None, *, business=A, token="a", key
         return body, res.headers.get("X-Next-Cursor")
     finally:
         conn.close()
+
+
+OWNER = ("/v1/me", "/v1/businesses")
+
+
+def owners(port):
+    from base64 import urlsafe_b64decode, urlsafe_b64encode
+    validate(SPEC)
+    me, stores = OWNER
+    for path in OWNER:
+        check(port, "GET", path, 401, token=None, business=None)
+        check(port, "GET", path, 401, business=None)
+    check(port, "POST", stores, 401, {}, token=None, business=None)
+    check(port, "GET", PRODUCTS, 401)
+    check(port, "POST", "/v1/dev/seed-business", 404)
+    accounts = []
+    key = str(uuid4())
+    for name in ["Lake", "Hill"]:
+        conn = HTTPConnection("127.0.0.1", 19099, timeout=5)
+        conn.request("POST", "/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-only",
+                     json.dumps({"email": uuid4().hex + "@example.invalid", "password": uuid4().hex,
+                                 "returnSecureToken": True}), {"Content-Type": "application/json"})
+        token = json.loads(conn.getresponse().read())["idToken"]
+        conn.close()
+        args = dict(firebase=token, business=None)
+        header, payload, _ = token.split(".")
+        claims = json.loads(urlsafe_b64decode(payload + "=="))
+        for change in [{"exp": 1}, {"aud": "wrong"}, {"iss": "wrong"}, {"sub": ""}]:
+            invalid = urlsafe_b64encode(json.dumps({**claims, **change}).encode()).decode().rstrip("=")
+            check(port, "GET", me, 401, firebase=header + "." + invalid + ".", business=None)
+        profile, _ = check(port, "GET", me, 200, **args)
+        assert check(port, "GET", me, 200, **args)[0] == profile
+        assert check(port, "GET", stores, 200, **args)[0] == []
+        for data in [{"name": " "}, {"name": name, "role": "owner"}, {"name": "a"*101}]:
+            check(port, "POST", stores, 400, data, key=key, **args)
+        check(port, "POST", stores, 400, {"name": name}, **args)
+        business, _ = check(port, "POST", stores, 201, {"name": name}, key=key, **args)
+        assert check(port, "POST", stores, 201, {"name": name}, key=key, **args)[0] == business
+        check(port, "POST", stores, 409, {"name": "different"}, key=key, **args)
+        accounts.append((token, business, profile))
+    assert accounts[0][2] != accounts[1][2]
+    for token, own, _ in accounts:
+        assert check(port, "GET", stores, 200, firebase=token, business=None)[0] == [own]
+        for _, store, _ in accounts:
+            scope = dict(firebase=token, business=store["id"])
+            allowed = own == store
+            check(port, "GET", PRODUCTS, 200 if allowed else 403, **scope)
+            check(port, "POST", PRODUCTS, 201 if allowed else 403,
+                  {"name":"Example","slug":"example"}, **scope)
+    expected = {(p, m, status) for p in OWNER for m, op in SPEC["paths"][p].items()
+                for status in op["responses"] if not status.startswith("5")}
+    assert expected <= covered, expected - covered
+    print(f"Verified {len(seen)} owner-mode responses including foreign reads and writes")
 
 
 def run(port):
@@ -122,7 +177,7 @@ def run(port):
     check(port, "POST", ORDERS, 201, draft, key=key)
     draft["items"][0]["quantity"] = 2
     check(port, "POST", ORDERS, 409, draft, key=key)
-    expected = {(path, method, status) for path, ops in SPEC["paths"].items()
+    expected = {(path, method, status) for path, ops in SPEC["paths"].items() if path not in OWNER
                 for method, op in ops.items() for status in op["responses"] if status != "500"}
     assert expected <= covered, expected - covered
     print(f"Verified {len(seen)} responses and {len(covered)} documented operation/status pairs")
@@ -133,4 +188,6 @@ if __name__ == "__main__":
         raise RuntimeError("Run without Python optimization")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--disposable-port", required=True, type=int)
-    run(parser.parse_args().disposable_port)
+    parser.add_argument("--owners", action="store_true", help="Use only with demo-oem-031")
+    args = parser.parse_args()
+    (owners if args.owners else run)(args.disposable_port)

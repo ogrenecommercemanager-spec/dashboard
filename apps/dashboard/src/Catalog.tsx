@@ -1,5 +1,5 @@
 import { DraftOrderForm } from "./DraftOrderForm";
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { createProduct, listProductsPage, updateProduct, type Product } from './catalog.generated';
 
 const stores = [
@@ -8,7 +8,8 @@ const stores = [
 ];
 type Store = typeof stores[number];
 
-export function Catalog() {
+export function Catalog({ active, principal }: {active?: Store; principal?: string}) {
+  useEffect(() => { if (active) void load(active); }, [active]);
   const [store, setStore] = useState<Store>();
   const [products, setProducts] = useState<Product[]>([]);
   const [cursor, setCursor] = useState<string>();
@@ -86,9 +87,9 @@ export function Catalog() {
 
   return <section>
     <h2>Products</h2>
-    <p>Choose a local test owner.</p>
+    {!active && <><p>Choose a local test owner.</p>
     {stores.map(s => <button key={s.id} disabled={busy} aria-pressed={store === s}
-      onClick={() => load(s)}>{s.label}</button>)}
+      onClick={() => load(s)}>{s.label}</button>)}</>}
     {store && <>
       <h3>{store.label} catalog</h3>
       {products.length ? <ul>{products.map(p => <li key={p.id}>
@@ -109,7 +110,7 @@ export function Catalog() {
           </div>
         </fieldset>
       </form>
-      <DraftOrderForm key={store.id} token={store.token} business={store.id} products={products} />
+      <DraftOrderForm key={store.id} principal={principal} token={store.token} business={store.id} products={products} />
     </>}
     {error && <p role="alert">{error}</p>}
     {(busy || notice) && <p role="status">{busy ? 'Working…' : notice}</p>}
