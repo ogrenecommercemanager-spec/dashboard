@@ -4,6 +4,10 @@ import {
   acceptInvitation,
   inviteStaff,
   listInvitations,
+  listMembers,
+  changeRole,
+  removeMember,
+  type Membership,
   staffPolicyV1,
   type Invitation,
 } from './catalog.generated';
@@ -13,7 +17,23 @@ function message(err: unknown, text: string) {
   return id ? text + ' Request ID ' + id : text;
 }
 
-export function Team({ token, business, role, ownEmail }: { ownEmail: string | null; token: string; business: string; role: string }) {
+export function Team({
+  token,
+  business,
+  role,
+  ownEmail,
+  onDenied,
+}: {
+  onDenied: () => void;
+  ownEmail: string | null;
+  token: string;
+  business: string;
+  role: string;
+}) {
+  const permissions = staffPolicyV1[role] ?? [];
+  const [members, setMembers] = useState<Membership[]>([]);
+  const [confirm, setConfirm] = useState<{ member: Membership; role?: string }>();
+  const [notice, setNotice] = useState('');
   const [rows, setRows] = useState<Invitation[]>([]);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
@@ -22,17 +42,45 @@ export function Team({ token, business, role, ownEmail }: { ownEmail: string | n
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
     let current = true;
-    listInvitations(token, business)
-      .then((data) => {
-        if (current) setRows(data);
+    Promise.all([listInvitations(token, business), listMembers(token, business)])
+      .then(([data, roster]) => {
+        if (current) {
+          setRows(data);
+          setMembers(roster);
+        }
       })
       .catch((e) => {
-        if (current) setError(message(e, 'Could not load invitations.'));
+        if (!current) return;
+        if (e?.code === 'FORBIDDEN') return onDenied();
+        setError(message(e, 'Could not refresh the team.'));
       });
     return () => {
       current = false;
     };
   }, [business, token, refresh]);
+  async function manage() {
+    if (!confirm || busy) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    const { member, role: next } = confirm;
+    try {
+      const saved = next
+        ? await changeRole(token, business, member.id, { role: next })
+        : await removeMember(token, business, member.id);
+      setMembers((old) =>
+        old.map((m) => (m.id === saved.id ? saved : m)).filter((m) => m.status === 'active'),
+      );
+      setNotice(next ? 'Role changed to ' + saved.role + '.' : 'Access removed.');
+      setRefresh((v) => v + 1);
+    } catch (e) {
+      if ((e as { code?: string })?.code === 'FORBIDDEN') return onDenied();
+      setError(message(e, 'Could not confirm the change. Refresh the team before retrying.'));
+    } finally {
+      setBusy(false);
+      setConfirm(undefined);
+    }
+  }
   async function invite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -56,6 +104,7 @@ export function Team({ token, business, role, ownEmail }: { ownEmail: string | n
       setRefresh((v) => v + 1);
       form.reset();
     } catch (e) {
+      if ((e as { code?: string })?.code === 'FORBIDDEN') return onDenied();
       setError(message(e, 'Could not issue this invitation. Check the email and your permissions.'));
     } finally {
       setBusy(false);
@@ -64,6 +113,63 @@ export function Team({ token, business, role, ownEmail }: { ownEmail: string | n
   return (
     <section>
       <h2>Team</h2>
+      <h3>Active staff</h3>
+      <button
+        disabled={busy}
+        onClick={() => {
+          setNotice('');
+          setConfirm(undefined);
+          setError('');
+          setRefresh((v) => v + 1);
+        }}
+      >
+        Refresh team
+      </button>
+      {notice && <p role="status">{notice}</p>}
+      {members.length === 0 && <p>No active staff.</p>}
+      {members.map((member) => (
+        <div key={member.id} className="invite-row">
+          <div>
+            <strong>{member.email}</strong>
+            <div>{member.role === 'admin' ? 'Admin' : 'Employee'}</div>
+          </div>
+          {confirm?.member.id === member.id ? (
+            <div>
+              <p>
+                {confirm.role
+                  ? 'Change the role for ' + member.email + ' to ' + confirm.role + '?'
+                  : 'Remove access for ' + member.email + '? Their next request will be denied.'}
+              </p>
+              {member.role === 'admin' && <p>Pending invitations they issued will be cancelled.</p>}
+              <button disabled={busy} onClick={manage}>
+                {confirm.role ? 'Confirm change' : 'Confirm removal'}
+              </button>
+              <button disabled={busy} onClick={() => setConfirm(undefined)}>
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <div>
+              {permissions.includes('staff.change') && (
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    setConfirm({ member, role: member.role === 'admin' ? 'employee' : 'admin' })
+                  }
+                >
+                  {member.role === 'admin' ? 'Make Employee' : 'Make Admin'}
+                </button>
+              )}
+              {permissions.includes('staff.remove.' + member.role) && (
+                <button className="remove" disabled={busy} onClick={() => setConfirm({ member })}>
+                  Remove access
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      ))}
+      <h3>Invite staff</h3>
       <form onSubmit={invite}>
         <label>
           Staff email

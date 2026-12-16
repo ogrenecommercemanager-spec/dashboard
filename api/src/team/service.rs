@@ -22,6 +22,7 @@ pub struct Invitation {
 pub enum Failure {
     Invalid,
     SelfInvite,
+    Missing,
     Denied,
     AlreadyMember,
     Database(Option<String>),
@@ -46,6 +47,7 @@ async fn authorized(
     action: &str,
 ) -> Result<Transaction<'static, Postgres>, Failure> {
     let mut tx = pool.begin().await?;
+    repository::lock_team(&mut tx, ctx.business).await?;
     tenancy::set_context(&mut tx, &ctx.subject, ctx.business).await?;
     if !tenancy::allowed(&mut tx, &ctx.subject, ctx.business, action).await? {
         return Err(Failure::Denied);
@@ -123,6 +125,77 @@ pub async fn accept(pool: &PgPool, identity: &Identity, code: Uuid) -> Result<Uu
     Ok(business)
 }
 
+#[derive(serde::Serialize, sqlx::FromRow)]
+pub struct Member {
+    pub id: Uuid,
+    email: String,
+    pub role: String,
+    pub status: String,
+}
+pub async fn members(pool: &PgPool, ctx: &Context) -> Result<Vec<Member>, Failure> {
+    let mut tx = authorized(pool, ctx, "staff.list").await?;
+    repository::directory(&mut tx, ctx.business).await?;
+    let members = repository::members(&mut tx, ctx.business, None).await?;
+    tx.commit().await?;
+    Ok(members)
+}
+pub async fn change(
+    pool: &PgPool,
+    ctx: &Context,
+    id: Uuid,
+    role: Option<String>,
+) -> Result<Member, Failure> {
+    if !matches!(role.as_deref(), None | Some("admin" | "employee")) {
+        return Err(Failure::Invalid);
+    }
+    let mut tx = authorized(
+        pool,
+        ctx,
+        if role.is_some() {
+            "staff.change"
+        } else {
+            "staff.remove.employee"
+        },
+    )
+    .await?;
+    let actor = user(&mut tx).await?;
+    repository::directory(&mut tx, ctx.business).await?;
+    let mut target = repository::members(&mut tx, ctx.business, Some(id))
+        .await?
+        .pop()
+        .ok_or(Failure::Missing)?;
+    let action = if let Some(new_role) = role {
+        if new_role == target.role {
+            return Ok(target);
+        }
+        target.role = new_role;
+        if target.role == "admin" {
+            "staff.promoted"
+        } else {
+            "staff.demoted"
+        }
+    } else {
+        if target.role == "admin"
+            && !tenancy::allowed(&mut tx, &ctx.subject, ctx.business, "staff.remove.admin").await?
+        {
+            return Err(Failure::Denied);
+        }
+        target.status = "revoked".into();
+        "staff.revoked"
+    };
+    repository::change(
+        &mut tx,
+        ctx.business,
+        actor,
+        &target,
+        action,
+        ctx.request_id,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(target)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -142,6 +215,110 @@ mod tests {
             role: "employee".into(),
         }
     }
+    #[sqlx::test(migrations = "./migrations")]
+    async fn revocation_is_atomic_and_clears_pooled_scope(admin: PgPool) {
+        sqlx::raw_sql(include_str!("../../local/runtime.sql"))
+            .execute(&admin)
+            .await
+            .unwrap();
+        let options = admin
+            .connect_options()
+            .as_ref()
+            .clone()
+            .username("platform_runtime")
+            .password("local_runtime_only");
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .connect_with(options)
+            .await
+            .unwrap();
+        let owner = identity("creator");
+        let business = create(&pool, &owner, Uuid::new_v4(), "Studio")
+            .await
+            .unwrap()
+            .id;
+        let ctx = Context {
+            subject: owner,
+            business,
+            request_id: Uuid::new_v4(),
+        };
+        let staff = identity("staff");
+        let invite_code = invite(&pool, &ctx, employee("staff")).await.unwrap();
+        accept(&pool, &staff, invite_code).await.unwrap();
+        let id = members(&pool, &ctx).await.unwrap()[0].id;
+        let owner_id: Uuid = sqlx::query_scalar("SELECT id FROM memberships WHERE role='owner'")
+            .fetch_one(&admin)
+            .await
+            .unwrap();
+        assert!(matches!(
+            change(&pool, &ctx, owner_id, None).await,
+            Err(Failure::Missing)
+        ));
+        let mut tx = pool.begin().await.unwrap();
+        tenancy::set_context(&mut tx, &staff, business)
+            .await
+            .unwrap();
+        assert!(matches!(
+            repository::directory(&mut tx, business).await,
+            Err(sqlx::Error::RowNotFound)
+        ));
+        assert_eq!(
+            sqlx::query("UPDATE memberships SET role='admin' WHERE id=$1")
+                .bind(id)
+                .execute(&mut *tx)
+                .await
+                .unwrap()
+                .rows_affected(),
+            0
+        );
+        tx.rollback().await.unwrap();
+
+        sqlx::query("REVOKE INSERT(membership_id) ON audit_events FROM platform_runtime")
+            .execute(&admin)
+            .await
+            .unwrap();
+        assert!(matches!(
+            change(&pool, &ctx, id, None).await,
+            Err(Failure::Database(_))
+        ));
+        assert_eq!(members(&pool, &ctx).await.unwrap().len(), 1);
+        sqlx::query("GRANT INSERT(membership_id) ON audit_events TO platform_runtime")
+            .execute(&admin)
+            .await
+            .unwrap();
+        assert_eq!(
+            change(&pool, &ctx, id, None).await.unwrap().status,
+            "revoked"
+        );
+        assert!(members(&pool, &ctx).await.unwrap().is_empty());
+        let event:(Uuid,Uuid,Uuid)=sqlx::query_as(
+          "SELECT business_id,membership_id,request_id FROM audit_events WHERE action='staff.revoked'")
+          .fetch_one(&admin).await.unwrap();
+        assert_eq!(event, (business, id, ctx.request_id));
+        let mut tx = pool.begin().await.unwrap();
+        tenancy::set_context(&mut tx, &staff, business)
+            .await
+            .unwrap();
+        assert!(!tenancy::allowed(&mut tx, &staff, business, "catalog.edit")
+            .await
+            .unwrap());
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM businesses")
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap(),
+            0
+        );
+        assert!(sqlx::query_scalar::<_, bool>(
+            "SELECT nullif(current_setting('app.staff_directory',true),'') IS NULL"
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap());
+        tx.rollback().await.unwrap();
+        pool.close().await;
+    }
+
     #[sqlx::test(migrations = "./migrations")]
     async fn invite_lifecycle(admin: PgPool) {
         sqlx::raw_sql(include_str!("../../local/runtime.sql"))

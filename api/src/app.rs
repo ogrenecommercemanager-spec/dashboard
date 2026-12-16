@@ -36,6 +36,11 @@ fn configure(state: AppState, verifier: Option<crate::firebase::Verifier>) -> Ro
     let router = if let Some(auth) = verifier {
         assert!(state.local_only);
         router
+            .route("/v1/memberships", get(crate::team::members))
+            .route(
+                "/v1/memberships/{id}",
+                axum::routing::patch(crate::team::change).delete(crate::team::remove),
+            )
             .route("/v1/me", get(crate::onboarding::me))
             .route(
                 "/v1/businesses",

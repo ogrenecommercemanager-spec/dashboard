@@ -75,14 +75,16 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
                         | "actor_id"
                         | "product_id"
                         | "invitation_id"
+                        | "membership_id"
                         | "action"
                         | "request_id"
                 ),
                 "businesses" | "orders" | "order_items" | "outbox_events" => true,
                 _ => false,
             };
-            let may_update = (table == "invitations"
-                && matches!(column, "accepted_at" | "accepted_by"))
+            let may_update = (table == "memberships" && matches!(column, "role" | "status"))
+                || (table == "invitations"
+                    && matches!(column, "accepted_at" | "accepted_by" | "cancelled_at"))
                 || table == "products"
                     && matches!(column, "name" | "slug" | "unit_price_minor" | "currency");
             assert_eq!(
@@ -267,7 +269,15 @@ async fn identity_audit_and_order_boundaries(admin: PgPool) {
             "42501",
         )
         .await;
-        denied(&mut tx, "UPDATE memberships SET role='owner'", &[], "42501").await;
+        // The login now has column grants. Outside manager scope RLS must hide every update target.
+        assert_eq!(
+            sqlx::query("UPDATE memberships SET role='owner'")
+                .execute(&mut *tx)
+                .await
+                .unwrap()
+                .rows_affected(),
+            0
+        );
         denied(&mut tx, "SELECT * FROM audit_events", &[], "42501").await;
         denied(
             &mut tx,

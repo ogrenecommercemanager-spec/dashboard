@@ -57,6 +57,7 @@ export function Owner() {
 function Workspace({ session }: {session: {user: User}}) {
   const {user} = session;
   const [account, setAccount] = useState<{id:string; token:string; stores:Business[]}>();
+  const [accessNotice, setAccessNotice] = useState('');
   const [selectedId, setSelectedId] = useState<string>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -84,6 +85,15 @@ function Workspace({ session }: {session: {user: User}}) {
     return () => { current = false; };
   }, [session,retry]);
 
+  function refreshAccess(denied=false) {
+    if (denied && active && account) {
+      sessionStorage.removeItem('owner-order:' + account.id + ':' + active.id);
+    }
+    setAccessNotice(denied ? 'Your access changed. The previous action was denied.' : '');
+    setAccount(undefined);
+    setError('');
+    setRetry(value=>value+1);
+  }
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!account || busy) return;
@@ -108,6 +118,7 @@ function Workspace({ session }: {session: {user: User}}) {
   }
   return <>
     {error && <p role="alert">{error}</p>}
+    {accessNotice && <p role="alert">{accessNotice}</p>}
     {!account ? error ? <button onClick={() => {setError(''); setRetry(retry+1);}}>Retry</button> :
       <p role="status">Opening your workspace…</p> :
       active ? <>
@@ -116,9 +127,10 @@ function Workspace({ session }: {session: {user: User}}) {
           {account.stores.map(store => <option key={store.id} value={store.id}>{store.name}</option>)}
         </select></label>}
         <p>{user.email} · {active.role}</p>
-        <Catalog key={`catalog-${active.id}`} active={active} principal={account.id} />
+        <button onClick={()=>refreshAccess()}>Refresh access</button>
+        <Catalog onDenied={()=>refreshAccess(true)} key={`catalog-${active.id}`} active={active} principal={account.id} />
         {staffPolicyV1[active.role]?.includes('staff.invite.employee') &&
-          <Team ownEmail={user.email} key={`team-${active.id}`} token={active.token} business={active.id} role={active.role}/>}
+          <Team onDenied={()=>refreshAccess(true)} ownEmail={user.email} key={`team-${active.id}`} token={active.token} business={active.id} role={active.role}/>}
       </> : <form onSubmit={create}>
         <h1>Create your business</h1>
         <label>Business name<input name="name" required maxLength={100} /></label>

@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 pub async fn list(db: &mut PgConnection, business: Uuid) -> sqlx::Result<Vec<Invitation>> {
     sqlx::query_as("SELECT id,email,role,
- CASE WHEN accepted_at IS NOT NULL THEN 'accepted' WHEN expires_at<=now() THEN 'expired' ELSE 'pending' END AS status
+ CASE WHEN accepted_at IS NOT NULL THEN 'accepted' WHEN cancelled_at IS NOT NULL THEN 'cancelled' WHEN expires_at<=now() THEN 'expired' ELSE 'pending' END AS status
  FROM invitations WHERE business_id=$1 ORDER BY created_at DESC,id")
  .bind(business).fetch_all(db).await
 }
@@ -48,7 +48,7 @@ pub async fn consume(
     sqlx::query_as(
         "UPDATE invitations SET accepted_at=statement_timestamp(),accepted_by=$1
  WHERE code_hash=sha256(convert_to($2,'UTF8')) AND email=$3 AND invited_by<>$1
- AND accepted_at IS NULL AND expires_at>statement_timestamp()
+ AND accepted_at IS NULL AND cancelled_at IS NULL AND expires_at>statement_timestamp()
  RETURNING id,business_id",
     )
     .bind(actor)
@@ -72,6 +72,77 @@ pub async fn audit(
     .bind(actor)
     .bind(business)
     .bind(invite)
+    .bind(action)
+    .bind(request)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+// Serialize staff changes and invitation issuance within a business. Acquire
+// before checking the actor so a waiting admin sees a committed downgrade.
+pub async fn lock_team(db: &mut PgConnection, business: Uuid) -> sqlx::Result<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 33))")
+        .bind(business.to_string())
+        .execute(db)
+        .await?;
+    Ok(())
+}
+pub async fn directory(db: &mut PgConnection, business: Uuid) -> sqlx::Result<()> {
+    sqlx::query(
+        "SELECT set_config('app.staff_directory',$1,true)
+ WHERE staff_role($2,'{owner,admin}')",
+    )
+    .bind(business.to_string())
+    .bind(business)
+    .fetch_one(db)
+    .await?;
+    Ok(())
+}
+
+pub async fn members(
+    db: &mut PgConnection,
+    business: Uuid,
+    target: Option<Uuid>,
+) -> sqlx::Result<Vec<super::service::Member>> {
+    sqlx::query_as(
+        "SELECT m.id,i.email,m.role,m.status FROM memberships m
+ JOIN invitations i ON i.accepted_by=m.user_id AND i.business_id=m.business_id
+ WHERE m.business_id=$1 AND m.status='active' AND m.role IN ('admin','employee')
+ AND ($2::uuid IS NULL OR m.id=$2) ORDER BY i.email,m.id",
+    )
+    .bind(business)
+    .bind(target)
+    .fetch_all(db)
+    .await
+}
+
+pub async fn change(
+    db: &mut PgConnection,
+    business: Uuid,
+    actor: Uuid,
+    member: &super::service::Member,
+    action: &str,
+    request: Uuid,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "UPDATE memberships SET role=$3,status=$4 WHERE business_id=$1 AND id=$2
+ AND user_id<>$5 AND status='active' AND role IN ('admin','employee') RETURNING id",
+    )
+    .bind(business)
+    .bind(member.id)
+    .bind(&member.role)
+    .bind(&member.status)
+    .bind(actor)
+    .fetch_one(&mut *db)
+    .await?;
+    sqlx::query(
+        "INSERT INTO audit_events(actor_id,business_id,membership_id,action,request_id)
+ VALUES($1,$2,$3,$4,$5)",
+    )
+    .bind(actor)
+    .bind(business)
+    .bind(member.id)
     .bind(action)
     .bind(request)
     .execute(db)

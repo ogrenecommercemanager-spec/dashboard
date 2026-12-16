@@ -15,3 +15,6 @@ GRANT INSERT (id,user_id,business_id,role,status) ON memberships TO platform_run
 GRANT SELECT, INSERT(id,business_id,invited_by,email,role,code_hash),
  UPDATE(accepted_at,accepted_by) ON invitations TO platform_runtime;
 GRANT INSERT(invitation_id) ON audit_events TO platform_runtime;
+GRANT UPDATE(role,status) ON memberships TO platform_runtime;
+GRANT UPDATE(cancelled_at) ON invitations TO platform_runtime;
+GRANT INSERT(membership_id) ON audit_events TO platform_runtime;

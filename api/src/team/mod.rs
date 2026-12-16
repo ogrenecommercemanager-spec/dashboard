@@ -16,12 +16,13 @@ use uuid::Uuid;
 
 fn fail(id: Uuid, f: Failure) -> Response {
     match f {
+        Failure::Missing => rejection(StatusCode::NOT_FOUND, "NOT_FOUND"),
         Failure::SelfInvite => rejection(StatusCode::BAD_REQUEST, "SELF_INVITATION"),
         Failure::Invalid => rejection(StatusCode::BAD_REQUEST, "INVALID_INPUT"),
         Failure::Denied => rejection(StatusCode::FORBIDDEN, "FORBIDDEN"),
         Failure::AlreadyMember => rejection(StatusCode::CONFLICT, "ALREADY_MEMBER"),
         Failure::Database(sqlstate) => {
-            tracing::error!(request_id=%id,?sqlstate,"invitation transaction failed");
+            tracing::error!(request_id=%id,?sqlstate,"team transaction failed");
             rejection(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR")
         }
     }
@@ -70,5 +71,43 @@ pub async fn accept(
         )
             .into_response(),
         Err(e) => fail(identity.request_id, e),
+    }
+}
+pub async fn members(State(s): State<AppState>, ctx: Context) -> Response {
+    match service::members(&s.pool, &ctx).await {
+        Ok(rows) => Json(rows).into_response(),
+        Err(e) => fail(ctx.request_id, e),
+    }
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Change {
+    role: String,
+}
+pub async fn change(
+    State(s): State<AppState>,
+    ctx: Context,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    body: Result<Json<Change>, JsonRejection>,
+) -> Response {
+    let Ok(Json(input)) = body else {
+        return fail(ctx.request_id, Failure::Invalid);
+    };
+    manage(s, ctx, id, Some(input.role)).await
+}
+pub async fn remove(
+    State(s): State<AppState>,
+    ctx: Context,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Response {
+    manage(s, ctx, id, None).await
+}
+async fn manage(s: AppState, ctx: Context, id: String, role: Option<String>) -> Response {
+    let Ok(id) = id.parse() else {
+        return fail(ctx.request_id, Failure::Invalid);
+    };
+    match service::change(&s.pool, &ctx, id, role).await {
+        Ok(row) => Json(row).into_response(),
+        Err(e) => fail(ctx.request_id, e),
     }
 }

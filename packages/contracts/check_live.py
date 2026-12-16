@@ -43,7 +43,11 @@ def check(port, method, path, expected, data=None, *, business=A, token="a", key
         rid = res.headers["X-Request-Id"]
         assert UUID(rid).version == 4 and rid not in seen
         seen.add(rid)
-        template = PRODUCTS + "/{id}" if method == "PATCH" else path.split("?")[0]
+        template = path.split("?")[0]
+        if path.startswith("/v1/memberships/"):
+            template = "/v1/memberships/{id}"
+        elif method == "PATCH":
+            template = PRODUCTS + "/{id}"
         op = SPEC["paths"].get(template, {}).get(method.lower())
         if op:
             response = op["responses"][str(expected)]
@@ -70,6 +74,7 @@ def check(port, method, path, expected, data=None, *, business=A, token="a", key
         conn.close()
 
 
+MEMBERS = ("/v1/memberships", "/v1/memberships/{id}")
 TEAM = ("/v1/invitations", "/v1/invitations/accept")
 OWNER = ("/v1/me", "/v1/businesses")
 
@@ -149,6 +154,46 @@ def team(port, accounts, product):
     assert all("code" not in i for i in history)
 
 
+    members = MEMBERS[0]
+    rows = check(port, "GET", members, 200, **scope)[0]
+    assert len(rows) == 2
+    paths = {m["role"]: members + "/" + m["id"] for m in rows}
+    worker = dict(firebase=employee, business=store["id"])
+    manager = dict(firebase=admin, business=store["id"])
+    second_owner = dict(firebase=accounts[1][0], business=foreign)
+    for method, path in [("GET", members), ("PATCH", paths["employee"]), ("DELETE", paths["employee"])]:
+        body = {"role":"admin"} if method == "PATCH" else None
+        check(port, method, path, 401, body, token=None)
+        check(port, method, path, 400, body, firebase=owner, business=None)
+        check(port, method, path, 403, body, **worker)
+        check(port, method, path, 403, body, firebase=owner, business=foreign)
+        if method != "GET":
+            check(port, method, path, 404, body, **second_owner)
+    check(port, "PATCH", paths["employee"], 400, {"role":"owner"}, **scope)
+    check(port, "PATCH", paths["employee"], 403, {"role":"admin"}, **manager)
+    check(port, "DELETE", paths["admin"], 403, **manager)
+    pending = check(port, "POST", invitations, 201, dict(email=email,role="employee"), **manager)[0]
+    check(port, "PATCH", paths["admin"], 200, {"role":"employee"}, **scope)
+    check(port, "POST", accept, 403, pending, firebase=employee, business=None)
+    check(port, "GET", members, 403, **manager)
+    check(port, "POST", ORDERS, 403, draft, key=str(uuid4()), **manager)
+    check(port, "PATCH", paths["admin"], 200, {"role":"admin"}, **scope)
+    assert len(check(port,"GET", members, 200, **manager)[0]) == 2
+    extra = check(port, "POST", invitations, 201, staff, **second_owner)[0]
+    check(port, "POST", accept, 201, extra, firebase=employee, business=None)
+    removed = check(port, "DELETE", paths["employee"], 200, **manager)[0]
+    assert removed["status"] == "revoked"
+    check(port, "GET", PRODUCTS, 403, **worker)
+    check(port, "PATCH", target, 403, {"name":"Forbidden write"}, **worker)
+    assert check(port, "GET", PRODUCTS, 200, **scope)[0][0]["name"] == "admin edit"
+    check(port, "GET", PRODUCTS, 200, firebase=employee, business=foreign)
+    assert [m["id"] for m in check(port,"GET",OWNER[1],200,firebase=employee,business=None)[0]] == [foreign]
+    check(port,"DELETE", paths["employee"],404,**scope)
+    check(port,"DELETE", paths["admin"],200,**scope)
+    check(port,"GET", invitations,403,**manager)
+    assert check(port,"GET", members,200,**scope)[0] == []
+
+
 def owners(port):
     from base64 import urlsafe_b64decode, urlsafe_b64encode
     validate(SPEC)
@@ -204,7 +249,7 @@ def owners(port):
     order = check(port, "POST", ORDERS, 201, draft, key=str(uuid4()), **scope)[0]
     assert order["items"][0]["unit_price_minor"] == 1299
     team(port, accounts, saved)
-    expected = {(p, m, status) for p in OWNER + TEAM for m, op in SPEC["paths"][p].items()
+    expected = {(p, m, status) for p in OWNER + TEAM + MEMBERS for m, op in SPEC["paths"][p].items()
                 for status in op["responses"] if not status.startswith("5")}
     assert expected <= covered, expected - covered
     print(f"Verified {len(seen)} owner-mode responses including foreign reads and writes")
@@ -264,7 +309,7 @@ def run(port):
     check(port, "POST", ORDERS, 201, draft, key=key)
     draft["items"][0]["quantity"] = 2
     check(port, "POST", ORDERS, 409, draft, key=key)
-    expected = {(path, method, status) for path, ops in SPEC["paths"].items() if path not in OWNER + TEAM
+    expected = {(path, method, status) for path, ops in SPEC["paths"].items() if path not in OWNER + TEAM + MEMBERS
                 for method, op in ops.items() for status in op["responses"] if status != "500"}
     assert expected <= covered, expected - covered
     print(f"Verified {len(seen)} responses and {len(covered)} documented operation/status pairs")

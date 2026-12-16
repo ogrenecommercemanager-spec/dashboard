@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { createOrder, type DraftOrder, type NewOrder, type Product } from './catalog.generated';
 
-type Props = { principal?: string; token: string; business: string; products: Product[] };
+type Props = { onDenied?:()=>void; principal?: string; token: string; business: string; products: Product[] };
 type Attempt = { key: string; input: NewOrder };
 
-export function DraftOrderForm({ principal, token, business, products }: Props) {
+export function DraftOrderForm({ onDenied, principal, token, business, products }: Props) {
   const storageKey = (principal ? 'owner-order:' + principal + ':' : 'local-order:') + business;
   const [pending, setPending] = useState<Attempt | null>(() =>
     JSON.parse(sessionStorage.getItem(storageKey) ?? 'null'));
@@ -32,6 +32,7 @@ export function DraftOrderForm({ principal, token, business, products }: Props) 
       setPending(null);
     } catch (err) {
       const code = (err as {code?: string} | null)?.code;
+      if (code === 'FORBIDDEN' && onDenied) return onDenied();
       if (code === 'PRODUCT_UNAVAILABLE' || code === 'INVALID_INPUT') {
         setError('Choose a priced product and a positive whole quantity.');
         sessionStorage.removeItem(storageKey);
