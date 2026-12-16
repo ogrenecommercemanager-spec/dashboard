@@ -62,6 +62,7 @@ impl Verifier {
             .as_ref()
             .is_none_or(|(until, _)| Instant::now() >= *until)
         {
+            let _timer = crate::telemetry::stage(crate::telemetry::Stage::External);
             let response = self
                 .client
                 .get(KEYS)
@@ -137,6 +138,7 @@ impl Verifier {
             return Err(Invalid);
         }
         if demo {
+            let _timer = crate::telemetry::stage(crate::telemetry::Stage::External);
             let endpoint = "http://127.0.0.1:19099/identitytoolkit.googleapis.com/v1/accounts:lookup?key=demo-only";
             let res = self
                 .client

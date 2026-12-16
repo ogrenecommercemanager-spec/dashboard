@@ -22,6 +22,7 @@ pub(crate) struct Identity {
 impl FromRequestParts<AppState> for Identity {
     type Rejection = Response;
     async fn from_request_parts(parts: &mut Parts, _: &AppState) -> Result<Self, Response> {
+        let _timer = crate::telemetry::stage(crate::telemetry::Stage::Identity);
         let denied = || rejection(StatusCode::UNAUTHORIZED, "UNAUTHORIZED");
         let mut values = parts.headers.get_all("authorization").iter();
         let token = values
@@ -41,6 +42,7 @@ impl FromRequestParts<AppState> for Identity {
             result.map_err(|e| match e {
                 crate::firebase::Failure::Invalid => denied(),
                 crate::firebase::Failure::Unavailable => {
+                    crate::telemetry::failure("external");
                     rejection(StatusCode::SERVICE_UNAVAILABLE, "UNAVAILABLE")
                 }
             })?
@@ -52,6 +54,7 @@ impl FromRequestParts<AppState> for Identity {
             };
             (name.to_owned(), "local", None, false)
         };
+        crate::telemetry::actor(provider, &uid);
         Ok(Self {
             uid,
             email,
@@ -98,9 +101,11 @@ pub(crate) async fn allowed(
     db: &mut sqlx::PgConnection,
     identity: &Identity,
     business: Uuid,
-    action: &str,
+    action: &'static str,
 ) -> sqlx::Result<bool> {
+    let _timer = crate::telemetry::stage(crate::telemetry::Stage::Policy);
     let role = repository::active_role(db, identity, business).await?;
+    crate::telemetry::policy(business, role.as_deref(), action);
     Ok(role.is_some_and(|r| (identity.provider != "local" || r == "owner") && permits(&r, action)))
 }
 #[test]

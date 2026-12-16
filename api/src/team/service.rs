@@ -46,9 +46,9 @@ impl From<sqlx::Error> for Failure {
 async fn authorized(
     pool: &PgPool,
     ctx: &Context,
-    action: &str,
+    action: &'static str,
 ) -> Result<Transaction<'static, Postgres>, Failure> {
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::telemetry::begin(pool).await?;
     repository::lock_team(&mut tx, ctx.business).await?;
     tenancy::set_context(&mut tx, &ctx.subject, ctx.business).await?;
     if !tenancy::allowed(&mut tx, &ctx.subject, ctx.business, action).await? {
@@ -99,6 +99,7 @@ pub async fn invite(pool: &PgPool, ctx: &Context, input: Input) -> Result<Uuid, 
     )
     .await?;
     tx.commit().await?;
+    crate::telemetry::target(id);
     Ok(code)
 }
 pub async fn accept(pool: &PgPool, identity: &Identity, code: Uuid) -> Result<Uuid, Failure> {
@@ -107,7 +108,7 @@ pub async fn accept(pool: &PgPool, identity: &Identity, code: Uuid) -> Result<Uu
         .as_deref()
         .filter(|_| identity.email_verified)
         .ok_or(Failure::Denied)?;
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::telemetry::begin(pool).await?;
     tenancy::set_context(&mut tx, identity, Uuid::nil()).await?;
     crate::onboarding::repository::lock_identity(&mut tx).await?;
     let actor = user(&mut tx).await?.ok_or(Failure::Closed)?;
@@ -125,6 +126,8 @@ pub async fn accept(pool: &PgPool, identity: &Identity, code: Uuid) -> Result<Uu
     )
     .await?;
     tx.commit().await?;
+    crate::telemetry::tenant(business);
+    crate::telemetry::target(id);
     Ok(business)
 }
 
@@ -196,6 +199,7 @@ pub async fn change(
     )
     .await?;
     tx.commit().await?;
+    crate::telemetry::target(target.id);
     Ok(target)
 }
 
@@ -251,10 +255,11 @@ pub async fn appoint(pool: &PgPool, ctx: &Context, input: Appointment) -> Result
     )
     .await?;
     tx.commit().await?;
+    crate::telemetry::target(target.id);
     Ok(())
 }
 pub async fn close(pool: &PgPool, identity: &Identity) -> Result<(), Failure> {
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::telemetry::begin(pool).await?;
     tenancy::set_context(&mut tx, identity, Uuid::nil()).await?;
     crate::onboarding::repository::lock_identity(&mut tx).await?;
     let actor = user(&mut tx).await?.ok_or(Failure::Closed)?;

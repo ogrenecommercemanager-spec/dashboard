@@ -30,7 +30,7 @@ async fn begin(
     identity: &Identity,
     id: Uuid,
 ) -> Result<(Transaction<'static, Postgres>, Uuid), Failure> {
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::telemetry::begin(pool).await?;
     tenancy::set_context(&mut tx, identity, id).await?;
     repository::lock_identity(&mut tx).await?;
     let actor = repository::user(&mut tx).await?.ok_or(Failure::Closed)?;
@@ -63,6 +63,7 @@ pub async fn create(
         role: "owner".into(),
     };
     let (mut tx, actor) = begin(pool, identity, b.id).await?;
+    crate::telemetry::retry(key);
     let result = if repository::insert(&mut tx, actor, &b, key).await? {
         repository::audit(&mut tx, actor, b.id, identity.request_id).await?;
         b
@@ -73,6 +74,7 @@ pub async fn create(
             .ok_or(Failure::Conflict)?
     };
     tx.commit().await?;
+    crate::telemetry::tenant(result.id);
     Ok(result)
 }
 

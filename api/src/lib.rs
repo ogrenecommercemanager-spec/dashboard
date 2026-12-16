@@ -8,5 +8,6 @@ mod onboarding;
 mod orders;
 pub mod state;
 mod team;
+mod telemetry;
 mod tenancy;
 pub use tenancy::restricted;

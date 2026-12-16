@@ -1,3 +1,4 @@
+import { RequestError, requestRef } from './RequestError';
 import {AccountClosure} from './Ownership';
 import { useEffect, useState, useMemo, type FormEvent } from 'react';
 import { initializeApp } from 'firebase/app';
@@ -50,7 +51,7 @@ export function Owner() {
         <label>Password<input name="password" type="password" minLength={6} required /></label>
         <button disabled={busy}>Sign in</button>
         <button disabled={busy} value="new">Create account</button>
-        {error && <p role="alert">{error}</p>}
+        {error && <RequestError text={error}/>}
       </form>}
   </main>;
 }
@@ -70,7 +71,7 @@ function Workspace({ session }: {session: {user: User}}) {
 
   function report(e: unknown) {
     if ((e as {code?:string})?.code === 'ACCOUNT_CLOSED') {
-      setError('This platform account is closed. Sign out to use a different account.');
+      setError('This platform account is closed. Sign out to use a different account.'+requestRef(e));
       return;
     }
     const ref = (e as {request_id?:string})?.request_id;
@@ -90,11 +91,11 @@ function Workspace({ session }: {session: {user: User}}) {
     return () => { current = false; };
   }, [session,retry]);
 
-  function refreshAccess(denied=false) {
+  function refreshAccess(denied=false, reason?:unknown) {
     if (denied && active && account) {
       sessionStorage.removeItem('owner-order:' + account.id + ':' + active.id);
     }
-    setAccessNotice(denied ? 'Your access changed. The previous action was denied.' : '');
+    setAccessNotice(denied ? 'Your access changed. The previous action was denied.'+requestRef(reason) : '');
     setAccount(undefined);
     setError('');
     setRetry(value=>value+1);
@@ -122,8 +123,8 @@ function Workspace({ session }: {session: {user: User}}) {
     finally { setBusy(false); }
   }
   return <>
-    {error && <p role="alert">{error}</p>}
-    {accessNotice && <p role="alert">{accessNotice}</p>}
+    {error && <RequestError text={error}/>}
+    {accessNotice && <RequestError text={accessNotice}/>}
     {!account ? error ? <button onClick={() => {setError(''); setRetry(retry+1);}}>Retry</button> :
       <p role="status">Opening your workspace…</p> :
       active ? <>
@@ -133,9 +134,9 @@ function Workspace({ session }: {session: {user: User}}) {
         </select></label>}
         <p>{user.email} · {active.role}</p>
         <button onClick={()=>refreshAccess()}>Refresh access</button>
-        <Catalog onDenied={()=>refreshAccess(true)} key={`catalog-${active.id}`} active={active} principal={account.id} />
+        <Catalog onDenied={reason=>refreshAccess(true,reason)} key={`catalog-${active.id}`} active={active} principal={account.id} />
         {staffPolicyV1[active.role]?.includes('staff.invite.employee') &&
-          <Team onDenied={()=>refreshAccess(true)} ownEmail={user.email} key={`team-${active.id}`} token={active.token} business={active.id} role={active.role}/>}
+          <Team onDenied={reason=>refreshAccess(true,reason)} ownEmail={user.email} key={`team-${active.id}`} token={active.token} business={active.id} role={active.role}/>}
       </> : <form onSubmit={create}>
         <h1>Create your business</h1>
         <label>Business name<input name="name" required maxLength={100} /></label>

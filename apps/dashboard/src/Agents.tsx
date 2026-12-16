@@ -1,3 +1,4 @@
+import { RequestError, requestRef } from './RequestError';
 import { useEffect, useRef, useState } from 'react';
 import {
   agentState,
@@ -10,7 +11,7 @@ import {
 } from './catalog.generated';
 import { runDescriptionAgent } from './descriptionAgent';
 
-type Props = { token: string; business: string; products: Product[]; onDenied?: () => void };
+type Props = { token: string; business: string; products: Product[]; onDenied?: (reason:unknown) => void };
 const labels: Record<string, string> = {
   granted: 'Access granted',
   revoked: 'Access revoked',
@@ -43,9 +44,9 @@ export function Agents({ token, business, products, onDenied }: Props) {
       })
       .catch((e: APIError) => {
         if (!current) return;
-        if (e?.code === 'FORBIDDEN') return onDenied?.();
+        if (e?.code === 'FORBIDDEN') return onDenied?.(e);
         setState(undefined);
-        setError('Could not load agent access. Refresh to retry.');
+        setError('Could not load agent access. Refresh to retry.'+requestRef(e));
       })
       .finally(() => {
         if (current) setBusy(false);
@@ -70,7 +71,7 @@ export function Agents({ token, business, products, onDenied }: Props) {
       await action();
     } catch (reason) {
       const e = reason as APIError;
-      if (!agent && e?.code === 'FORBIDDEN') return onDenied?.();
+      if (!agent && e?.code === 'FORBIDDEN') return onDenied?.(e);
       const text =
         e?.code === 'FORBIDDEN'
           ? 'This grant is no longer available.'
@@ -97,7 +98,7 @@ export function Agents({ token, business, products, onDenied }: Props) {
       >
         Refresh activity
       </button>
-      {error && <p role="alert">{error}</p>}
+      {error && <RequestError text={error}/>}
       {state && (
         <>
           <button

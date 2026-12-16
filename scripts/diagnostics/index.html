@@ -1,0 +1,919 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' file: 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Operations · OEM</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        --ink: #122f2b;
+        --muted: #546963;
+        --line: #dce6e1;
+        --green: #097653;
+        --red: #b43432;
+        --amber: #96520a;
+      }
+      body {
+        margin: 0;
+        background: #f3f6f4;
+        color: var(--ink);
+        font:
+          14px/1.5 -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          sans-serif;
+      }
+      header {
+        background: #10382f;
+        color: white;
+      }
+      main,
+      .bar {
+        width: min(1280px, 94%);
+        margin: auto;
+      }
+      .bar,
+      .row,
+      nav,
+      .tools,
+      .statline {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .bar {
+        min-height: 66px;
+        padding: 10px 0;
+      }
+      .brand {
+        letter-spacing: 0.18em;
+        font-size: 19px;
+        font-weight: 800;
+      }
+      .mark {
+        display: inline-flex;
+        gap: 3px;
+        align-items: center;
+        margin-right: 2px;
+      }
+      .mark i {
+        height: 14px;
+        width: 4px;
+        background: #93e8bc;
+        border-radius: 4px;
+      }
+      .mark i:nth-child(2) {
+        height: 24px;
+      }
+      .grow {
+        flex: 1;
+      }
+      .kicker,
+      th,
+      .metric label {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.09em;
+        font-weight: 650;
+        color: var(--muted);
+      }
+      small,
+      .muted {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      header small {
+        color: #c9e9d9;
+      }
+      .badge {
+        background: #daefe4;
+        color: #05623e;
+        padding: 4px 9px;
+        border-radius: 7px;
+        font-weight: 600;
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .denied,
+      .limited,
+      .rejected,
+      .warn {
+        background: #fff1d7;
+        color: var(--amber);
+      }
+      .fault {
+        background: #fce5e3;
+        color: var(--red);
+      }
+      button,
+      select,
+      input {
+        font: inherit;
+        color: inherit;
+        background: white;
+        border: 1px solid #ccdcd4;
+        padding: 9px 13px;
+        border-radius: 9px;
+      }
+      button,
+      select {
+        cursor: pointer;
+      }
+      button:hover,
+      select:hover {
+        border-color: var(--green);
+        background: #f2faf6;
+      }
+      button:focus-visible,
+      input:focus-visible,
+      select:focus-visible {
+        outline: 3px solid #35ac85;
+      }
+      button.primary {
+        background: #12674f;
+        color: white;
+        border-color: #12674f;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1 {
+        letter-spacing: -0.04em;
+        font-size: 31px;
+      }
+      h2 {
+        font-size: 17px;
+        letter-spacing: -0.015em;
+      }
+      h3 {
+        font-size: 14px;
+      }
+      main {
+        padding: 28px 0 60px;
+      }
+      nav {
+        margin: 20px 0 15px;
+        gap: 20px;
+        border-bottom: 1px solid var(--line);
+      }
+      nav button {
+        border: none;
+        border-radius: 0;
+        padding: 10px 0;
+        background: none;
+        font-weight: 600;
+        color: var(--muted);
+        border-bottom: 3px solid transparent;
+      }
+      nav button[aria-pressed='true'] {
+        border-color: var(--green);
+        color: var(--green);
+      }
+      .tools {
+        margin: 20px 0 16px;
+        gap: 8px;
+      }
+      .tools input {
+        min-width: min(100%, 275px);
+        flex: 1;
+      }
+      .metrics {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 12px;
+      }
+      .card,
+      .metric {
+        background: white;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        box-shadow: 0 2px 3px #14372d03;
+        min-width: 0;
+      }
+      .metric {
+        padding: 17px 19px;
+      }
+      .metric strong {
+        display: block;
+        font-size: 29px;
+        letter-spacing: -0.04em;
+        font-variant-numeric: tabular-nums;
+        margin: 4px 0;
+      }
+      .metric strong em {
+        font-style: normal;
+        font-size: 14px;
+        letter-spacing: 0;
+      }
+      .card {
+        padding: 20px;
+        margin: 14px 0;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: 1.4fr 1fr;
+        gap: 14px;
+      }
+      .pair .card {
+        margin: 0;
+      }
+      .chart {
+        display: flex;
+        align-items: flex-end;
+        gap: 4px;
+        height: 143px;
+        margin: 16px 0 6px;
+        background: repeating-linear-gradient(to top, #eef2ef 0 1px, transparent 1px 33.33%);
+      }
+      .column {
+        flex: 1;
+        display: flex;
+        flex-direction: column-reverse;
+        height: 100%;
+        justify-content: start;
+        min-width: 0;
+      }
+      .column span {
+        display: block;
+      }
+      .column span:first-child {
+        background: #278669;
+      }
+      .column span:nth-child(2) {
+        background: #e6ac46;
+      }
+      .column span:last-child {
+        background: #d4544d;
+      }
+      .legend {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .legend b {
+        margin-left: 10px;
+      }
+      .scroll {
+        overflow: auto;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        white-space: nowrap;
+        text-align: left;
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
+      th,
+      td {
+        padding: 12px 10px;
+        border-bottom: 1px solid #eaf0ed;
+      }
+      th:first-child,
+      td:first-child {
+        padding-left: 0;
+      }
+      tbody tr:last-child td {
+        border: 0;
+      }
+      code,
+      .mono {
+        font:
+          12px ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        overflow-wrap: anywhere;
+      }
+      .link {
+        padding: 2px 0;
+        border: none;
+        color: var(--green);
+        font-weight: 650;
+        background: none;
+        text-align: left;
+      }
+      .empty {
+        padding: 30px 0;
+        color: var(--muted);
+      }
+      .notice {
+        margin: 14px 0;
+        padding: 12px;
+        border-radius: 10px;
+      }
+      .rail {
+        height: 7px;
+        background: #ecf2ee;
+        overflow: hidden;
+        border-radius: 8px;
+        margin: 8px 0 15px;
+      }
+      .rail i {
+        display: block;
+        height: 100%;
+        background: #26856c;
+        border-radius: 8px;
+      }
+      .rail i.peak {
+        background: #cc8627;
+      }
+      dialog {
+        border: 0;
+        padding: 26px;
+        width: min(535px, 100%);
+        height: 100%;
+        max-height: 100%;
+        margin: 0 0 0 auto;
+        color: inherit;
+        box-shadow: -10px 0 60px #0f342a25;
+      }
+      dialog::backdrop {
+        background: #112c2555;
+      }
+      .detail {
+        padding: 16px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .detail .row {
+        margin: 8px 0;
+      }
+      .detail p {
+        margin: 7px 0;
+      }
+      footer {
+        margin-top: 20px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 920px) {
+        .metrics {
+          grid-template-columns: repeat(3, 1fr);
+        }
+        .pair {
+          grid-template-columns: 1fr;
+        }
+        .tools select {
+          max-width: 100%;
+        }
+      }
+      @media (max-width: 550px) {
+        .metrics {
+          grid-template-columns: repeat(2, 1fr);
+        }
+        .metric {
+          padding: 12px;
+        }
+        .metric strong {
+          font-size: 22px;
+        }
+        .metrics .metric:last-child {
+          grid-column: span 2;
+        }
+        .bar {
+          gap: 8px;
+        }
+        .card {
+          padding: 14px;
+        }
+        nav {
+          gap: 14px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <span class="mark"><i></i><i></i><i></i></span><span class="brand">OEM</span
+        ><span>Operations</span><span class="grow"></span><small>Operator only · Local</small
+        ><span class="badge" id="live">Connecting</span>
+      </div>
+    </header>
+    <main>
+      <div class="row">
+        <div class="grow">
+          <h1>API health</h1>
+          <p class="muted" id="when">Waiting for the local collector</p>
+        </div>
+        <select id="range" aria-label="Time window">
+          <option value="15">Last 15 minutes</option>
+          <option selected value="60">Last hour</option>
+          <option value="360">Last 6 hours</option>
+          <option value="1440">Last 24 hours</option>
+        </select>
+        <select id="release" aria-label="Release">
+          <option value="local">Live API only</option>
+          <option value="drill">Synthetic drills only</option>
+          <option value="">All releases</option></select
+        ><button id="pause">Pause updates</button>
+      </div>
+      <div id="warning"></div>
+      <nav>
+        <button data-page="overview" aria-pressed="true">Overview</button
+        ><button data-page="requests">Requests</button><button data-page="alerts">Incidents</button>
+      </nav>
+      <div class="tools">
+        <input
+          id="search"
+          type="search"
+          placeholder="Find a request ID, route, code or reference"
+          aria-label="Filter requests"
+        />
+        <select id="result" aria-label="Outcome">
+          <option value="">All outcomes</option>
+          <option value="fault">5xx · Faults</option>
+          <option value="denied">401 / 403 · Denied</option>
+          <option value="rejected">Other 4xx</option>
+          <option value="limited">429 · Limited</option>
+          <option value="ok">Successful</option>
+        </select>
+        <button id="clear">Clear filters</button>
+      </div>
+      <div id="view"></div>
+      <footer id="foot"></footer>
+    </main>
+    <dialog id="drawer" aria-label="Request details"></dialog>
+    <script>
+      const $ = (id) => document.getElementById(id),
+        ms = (u) =>
+          u >= 1000000 ? (u / 1000000).toFixed(2) + ' s' : (u / 1000).toFixed(u < 10000 ? 2 : 1) + ' ms',
+        utc = (t) => new Date(t).toISOString().slice(11, 23),
+        day = (t) => new Date(t).toISOString().replace('T', ' ').slice(0, 23) + ' UTC',
+        key = (e) => e.method + ' ' + e.route,
+        esc = (v) => String(v ?? '—').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'),
+        pct = (xs, p) =>
+          xs.length ? [...xs].sort((a, b) => a - b)[Math.ceil((xs.length * p) / 100) - 1] : 0,
+        unique = (a, k) => new Set(a.map((e) => e[k]).filter(Boolean)).size,
+        ratio = (n, d) => (d ? ((100 * n) / d).toFixed(1) + '%' : '—'),
+        label = (e) =>
+          '<span class="badge ' + esc(e.outcome) + '">' + e.status + ' · ' + esc(e.code) + '</span>',
+        link = (e, txt) =>
+          '<button class="link mono" data-id="' + esc(e.id) + '">' + esc(txt) + '</button>',
+        card = (title, content, extra = '') =>
+          '<section class="card"><div class="row"><h2 class="grow">' +
+          title +
+          '</h2>' +
+          extra +
+          '</div>' +
+          content +
+          '</section>',
+        metric = (title, value, hint) =>
+          '<div class="metric"><label>' +
+          title +
+          '</label><strong>' +
+          value +
+          '</strong><small>' +
+          hint +
+          '</small></div>',
+        empty = (txt) => '<p class="empty">' + txt + '</p>',
+        table = (names, rows) =>
+          rows.length
+            ? '<div class="scroll"><table><thead><tr>' +
+              names.map((n) => '<th>' + n + '</th>').join('') +
+              '</tr></thead><tbody>' +
+              rows.map((r) => '<tr>' + r.map((c) => '<td>' + c + '</td>').join('') + '</tr>').join('') +
+              '</tbody></table></div>'
+            : empty('No matches in this window.'),
+        pair = (a, b) => '<div class="row"><span class="grow">' + a + '</span><b>' + b + '</b></div>',
+        rail = (u, total, peak) =>
+          '<div class="rail"><i class="' +
+          (peak ? 'peak' : '') +
+          '" style="width:' +
+          Math.min(100, (100 * u) / (total || 1)) +
+          '%"></i></div>';
+      let state,
+        paused = false,
+        page = 'overview',
+        limit = 40,
+        selected;
+      function chart(events, start, end) {
+        const buckets = Array.from({ length: 36 }, () => [0, 0, 0]);
+        for (const e of events) {
+          const col = buckets[Math.min(35, Math.floor((36 * (e.at - start)) / (end - start)))];
+          col[e.status >= 500 ? 2 : e.status >= 400 ? 1 : 0]++;
+        }
+        const peak = Math.max(1, ...buckets.map((a) => a.reduce((x, y) => x + y)));
+        return (
+          '<div class="chart">' +
+          buckets
+            .map(
+              (b, i) =>
+                '<div class="column" title="' +
+                utc(start + ((end - start) * i) / 36).slice(0, 8) +
+                ' UTC · ' +
+                b[0] +
+                ' OK · ' +
+                b[1] +
+                ' client · ' +
+                b[2] +
+                ' faults">' +
+                b.map((n) => '<span style="height:' + (100 * n) / peak + '%"></span>').join('') +
+                '</div>',
+            )
+            .join('') +
+          '</div><small>' +
+          pair(
+            utc(start).slice(0, 5),
+            'Peak ' + peak + ' per bucket · ' + utc(end).slice(0, 5) + ' UTC',
+          ) +
+          '</small>'
+        );
+      }
+      function groups(events, fn) {
+        const m = new Map();
+        for (const e of events) {
+          const k = fn(e);
+          if (!m.has(k)) m.set(k, []);
+          m.get(k).push(e);
+        }
+        return [...m.values()];
+      }
+      function requests(events) {
+        return (
+          table(
+            ['Time · UTC', 'Request', 'Operation', 'Result', 'Duration', 'Store', 'Release'],
+            events
+              .slice(0, limit)
+              .map((e) => [
+                utc(e.at),
+                link(e, e.id.slice(0, 8)),
+                esc(key(e)),
+                label(e),
+                ms(e.us),
+                '<code>' + esc(e.tenant?.slice(0, 8)) + '</code>',
+                esc(e.release),
+              ]),
+          ) + (events.length > limit ? '<button id="more">Show more</button>' : '')
+        );
+      }
+      function detail(e) {
+        selected = e;
+        const parts = Object.entries(e.parts).sort((a, b) => b[1] - a[1]),
+          top = parts[0][0];
+        const related = state.events.filter((x) => x.id !== e.id && e.retry && x.retry === e.retry);
+        const hints = {
+          audit:
+            'Audit write failed. The transaction could not commit. Check database permissions and availability.',
+          resource: 'Check for a missing resource, duplicate or conflict within the verified store.',
+          identity: 'Check session validity and sign-in state.',
+          external: 'Check the identity provider and its availability.',
+          policy: 'Check active membership, granted scope and current permissions.',
+          pool: 'Check database connection availability and long transactions.',
+          database: 'Check the database and the matching server event.',
+          input: 'Review the error code and the resource state before retrying.',
+          routing: 'Check the method and documented API path.',
+          complete: 'The API completed this request.',
+          handler: 'Check the service logs for this request.',
+        };
+        $('drawer').innerHTML =
+          '<div class="row"><h2 class="grow">Request details</h2><button id="close">Close</button></div><div class="detail"><div class="row">' +
+          label(e) +
+          '<b>' +
+          esc(e.stage) +
+          '</b></div><h3>' +
+          esc(key(e)) +
+          '</h3><p>' +
+          day(e.at) +
+          ' · ' +
+          esc(e.release) +
+          '</p><p>' +
+          esc(hints[e.stage]) +
+          '</p><code>' +
+          esc(e.id) +
+          '</code> <button class="link" id="copy">Copy ID</button></div>' +
+          '<div class="detail">' +
+          pair('<h3>Time breakdown</h3>', ms(e.us)) +
+          '<small>Exclusive time · longest stage highlighted</small><br><br>' +
+          parts
+            .map(
+              ([k, v]) =>
+                pair(
+                  k === 'transaction'
+                    ? 'Database transaction'
+                    : k === 'external'
+                      ? 'External identity service'
+                      : k === 'pool'
+                        ? 'Connection wait'
+                        : k[0].toUpperCase() + k.slice(1),
+                  ms(v),
+                ) + rail(v, e.us, k === top),
+            )
+            .join('') +
+          (e.capacity
+            ? '<small>' + e.busy + ' of ' + e.capacity + ' connections in use before acquisition</small>'
+            : '') +
+          '</div>' +
+          '<div class="detail"><h3>Verified context</h3>' +
+          [
+            ['Store', e.tenant],
+            ['Actor', e.actor],
+            ['Role', e.role],
+            ['Action checked', e.action],
+            ['Target', e.target],
+            ['Delegator', e.delegator],
+            ['Retry group', e.retry],
+          ]
+            .map(([a, b]) => pair(a, '<code>' + esc(b) + '</code>'))
+            .join('') +
+          '<small>References are private to this API run. A blank store means no store was confirmed. Use the request ID for a separate audit lookup.</small></div>' +
+          (e.retry
+            ? '<div class="detail"><h3>Other attempts</h3>' +
+              related
+                .map((r) => pair(link(r, utc(r.at) + ' · ' + r.id.slice(0, 8)), label(r)))
+                .join('') +
+              (!related.length ? 'No other retained attempts.' : '') +
+              '</div>'
+            : '');
+        if (!$('drawer').open) $('drawer').showModal();
+        $('close').onclick = () => $('drawer').close();
+        $('copy').onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(e.id);
+            $('copy').textContent = 'Copied';
+          } catch {
+            $('copy').textContent = 'Select the ID to copy';
+          }
+        };
+      }
+
+      function render() {
+        if (!state) return;
+        const end = paused ? state.updated : Date.now(),
+          start = end - Number($('range').value) * 60000,
+          rel = $('release').value,
+          q = $('search').value.trim().toLowerCase(),
+          out = $('result').value;
+        const matchRelease = (e) =>
+          rel === 'local'
+            ? !e.release.startsWith('drill-')
+            : rel === 'drill'
+              ? e.release.startsWith('drill-')
+              : !rel || e.release === rel;
+        const all = state.events.filter((e) => e.at >= start && matchRelease(e)).reverse();
+        const events = all.filter(
+          (e) =>
+            (!out || out === e.outcome) &&
+            (!q ||
+              [
+                key(e),
+                e.id,
+                e.actor,
+                e.tenant,
+                e.target,
+                e.retry,
+                e.delegator,
+                e.role,
+                e.stage,
+                e.action,
+                e.code,
+                e.status,
+              ]
+                .join(' ')
+                .toLowerCase()
+                .includes(q)),
+        );
+        const duration = events.map((e) => e.us),
+          n = events.length,
+          errors = events.filter((e) => e.status >= 500),
+          denied = events.filter((e) => e.outcome === 'denied'),
+          pool = events.filter((e) => e.capacity).map((e) => e.parts.pool);
+        const alerts = state.alerts
+          .filter((a) => (!a.recovered || a.recovered >= start) && matchRelease(a))
+          .reverse();
+        const active = alerts.filter((a) => !a.recovered);
+        const stale = Date.now() - state.updated > 35000;
+        $('live').textContent = paused ? 'Paused' : stale ? 'Collector offline' : '● Collector live';
+        $('live').className = 'badge ' + (stale ? 'warn' : '');
+        $('when').textContent =
+          'Updated ' +
+          day(state.updated) +
+          ' · ' +
+          (state.events.length
+            ? 'Last request ' + utc(state.events.at(-1).at) + ' UTC'
+            : 'No requests received');
+        $('warning').innerHTML =
+          (rel === 'local' && state.alerts.some((a) => a.release.startsWith('drill-'))
+            ? '<div class="notice badge" style="white-space:normal">Synthetic drills are excluded. <button id="drills" class="link">Review drill incidents →</button></div>'
+            : rel !== 'local' && all.some((e) => e.release.startsWith('drill-'))
+              ? '<div class="notice warn">Includes synthetic test traffic. These errors were intentionally triggered.</div>'
+              : '') +
+          (state.invalid || state.dropped
+            ? '<div class="notice warn">Incomplete telemetry · ' +
+              state.dropped +
+              ' dropped · ' +
+              state.invalid +
+              ' invalid or unwritten</div>'
+            : '') +
+          (active.length
+            ? '<div class="notice fault">' +
+              active.length +
+              ' active incident(s) · <button data-page="alerts" class="link">Review incidents</button></div>'
+            : '') +
+          (stale
+            ? '<div class="notice warn">Showing an earlier snapshot. Check the collector.</div>'
+            : '');
+        document
+          .querySelectorAll('nav button')
+          .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.page === page)));
+        document.querySelector('.tools').hidden = page === 'alerts';
+        const p = (k) => (n ? ms(pct(duration, k)) : '—');
+        const metrics =
+          '<div class="metrics">' +
+          metric('Requests', n.toLocaleString(), unique(events, 'tenant') + ' verified stores') +
+          metric(
+            'Server error rate',
+            ratio(errors.length, n),
+            errors.length + ' faults · ' + unique(errors, 'tenant') + ' stores',
+          ) +
+          metric('Denied', denied.length, '401 and 403 responses') +
+          metric('Latency · p95', p(95), 'p50 ' + p(50) + ' · p99 ' + p(99)) +
+          metric(
+            'Pool wait · p95',
+            pool.length ? ms(pct(pool, 95)) : '—',
+            pool.filter((x) => x >= state.pool).length + ' over budget',
+          ) +
+          '</div>';
+        const breakdown = groups(
+          events.filter((e) => e.status >= 400),
+          (e) => key(e) + e.code,
+        ).sort((a, b) => b.length - a.length);
+        const routes = groups(events, key)
+          .map((a) => {
+            const times = a.map((e) => e.us);
+            return { a, times, p: pct(times, 95) };
+          })
+          .sort((a, b) => b.p - a.p);
+        const notice = '<small>' + n + ' matched</small>';
+        if (page === 'overview') {
+          $('view').innerHTML =
+            metrics +
+            card(
+              'Request volume',
+              chart(events, start, end),
+              '<div class="legend"><b style="color:#197556">●</b> Success <b style="color:#996002">●</b> 4xx <b style="color:#b43432">●</b> 5xx</div>',
+            ) +
+            '<div class="pair">' +
+            card(
+              'Slowest routes',
+              table(
+                ['Operation', 'Calls', 'p50', 'p95', 'p99'],
+                routes.slice(0, 8).map(({ a, times, p }) => [
+                  link(
+                    a.reduce((x, y) => (x.us > y.us ? x : y)),
+                    key(a[0]),
+                  ),
+                  a.length,
+                  ms(pct(times, 50)),
+                  ms(p),
+                  ms(pct(times, 99)),
+                ]),
+              ),
+              '<small>Open slowest sample</small>',
+            ) +
+            card(
+              'Errors by route',
+              breakdown.length
+                ? table(
+                    ['Latest example', 'Code', 'Count'],
+                    breakdown.slice(0, 8).map((a) => [link(a[0], key(a[0])), label(a[0]), a.length]),
+                  )
+                : empty('No errors in this selection.'),
+            ) +
+            '</div>' +
+            card(
+              'Recent requests',
+              requests(events.slice(0, 8)),
+              '<button class="link" data-page="requests">View all →</button>',
+            );
+        } else if (page === 'requests') $('view').innerHTML = card('Requests', requests(events), notice);
+        else
+          $('view').innerHTML =
+            card(
+              'Incident history',
+              alerts.length
+                ? table(
+                    ['Started · UTC', 'Signal', 'Operation', 'Release', 'Hits', 'State'],
+                    alerts.map((a) => [
+                      day(a.start),
+                      esc(a.kind),
+                      state.events.some((e) => e.id === a.id) ? link(a, key(a)) : esc(key(a)),
+                      esc(a.release),
+                      a.count,
+                      a.recovered
+                        ? '<span class="badge">Recovered ' + utc(a.recovered) + '</span>'
+                        : '<span class="badge fault">Active</span>',
+                    ]),
+                  )
+                : empty('No incidents for this release and time window.'),
+            ) +
+            card(
+              'Local alert rules',
+              '<p>Within 60 seconds on the same route, method and release, two server errors, three requests ≥ ' +
+                ms(state.budget) +
+                ' or three pool waits ≥ ' +
+                ms(state.pool) +
+                ' open an incident. Each signal recovers after three consecutive successful requests within its budget. Repeated hits update the same incident.</p><p class="muted">Local history only · No messages sent</p>',
+            );
+        $('foot').textContent =
+          'Local snapshot · Up to ' +
+          state.limit +
+          ' requests and 100 incidents for 24 hours · ' +
+          state.events.length +
+          ' retained · Transaction time includes database work and service logic inside the transaction, excluding measured policy checks.';
+      }
+      window.receive = (s) => {
+        if (paused) return;
+        const cutoff = Date.now() - 86400000;
+        s.events = s.events.filter((e) => e.at > cutoff);
+        s.alerts = s.alerts.filter((a) => a.opened > cutoff);
+        state = s;
+        const sel = $('release'),
+          old = sel.value,
+          rels = [...new Set([...s.events, ...s.alerts].map((e) => e.release))];
+        if (old && !['local', 'drill'].includes(old) && !rels.includes(old)) rels.push(old);
+        if (
+          sel.options.length !== rels.length + 3 ||
+          rels.some((r, i) => sel.options[i + 3]?.value !== r)
+        ) {
+          sel.replaceChildren(
+            new Option('Live API only', 'local'),
+            new Option('Synthetic drills only', 'drill'),
+            new Option('All releases', ''),
+            ...rels.map((r) => new Option(r, r)),
+          );
+          sel.value = old;
+        }
+        render();
+      };
+      document.addEventListener('click', (event) => {
+        const b = event.target.closest('button');
+        if (!b) return;
+        if (b.dataset.page) {
+          page = b.dataset.page;
+          limit = 40;
+          render();
+        }
+        if (b.dataset.id) {
+          const e = state.events.find((e) => e.id === b.dataset.id);
+          if (e) detail(e);
+        }
+        if (b.id === 'drills') {
+          $('release').value = 'drill';
+          $('range').value = '1440';
+          page = 'alerts';
+          render();
+        }
+        if (b.id === 'more') {
+          limit += 40;
+          render();
+        }
+      });
+      for (const id of ['range', 'release', 'result', 'search'])
+        $(id).oninput = () => {
+          limit = 40;
+          render();
+        };
+      $('clear').onclick = () => {
+        $('search').value = $('result').value = '';
+        $('release').value = 'local';
+        $('range').value = '60';
+        limit = 40;
+        render();
+      };
+      $('pause').onclick = () => {
+        paused = !paused;
+        $('pause').textContent = paused ? 'Resume updates' : 'Pause updates';
+        if (!paused) load();
+        render();
+      };
+      function load() {
+        if (paused || document.hidden) return;
+        const s = document.createElement('script');
+        s.src = 'snapshot.js?t=' + Date.now();
+        s.onload = () => s.remove();
+        s.onerror = () => {
+          s.remove();
+          $('live').textContent = 'Snapshot unavailable';
+        };
+        document.head.append(s);
+      }
+      load();
+      setInterval(load, 3000);
+      document.addEventListener('visibilitychange', load);
+    </script>
+  </body>
+</html>

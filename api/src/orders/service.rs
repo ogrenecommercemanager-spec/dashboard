@@ -62,11 +62,12 @@ pub async fn create(
     {
         return Err(Failure::Invalid);
     }
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::telemetry::begin(pool).await?;
     tenancy::set_context(&mut tx, &ctx.subject, ctx.business).await?;
     if !tenancy::allowed(&mut tx, &ctx.subject, ctx.business, "orders.draft").await? {
         return Err(Failure::Forbidden);
     }
+    crate::telemetry::retry(key);
     let (id, fresh) = repository::claim(&mut tx, ctx, key).await?;
     if fresh {
         repository::snapshot(&mut tx, ctx.business, id, lines).await?;
@@ -94,6 +95,7 @@ pub async fn create(
         repository::emit(&mut tx, ctx.business, id).await?;
     }
     tx.commit().await?;
+    crate::telemetry::target(id);
     Ok(Order {
         id,
         status: "draft",

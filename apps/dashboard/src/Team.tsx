@@ -1,3 +1,4 @@
+import { RequestError } from './RequestError';
 import { Ownership } from './Ownership';
 import { useState, useEffect, type FormEvent } from 'react';
 import { getAuth, applyActionCode, sendEmailVerification, type User } from 'firebase/auth';
@@ -25,7 +26,7 @@ export function Team({
   ownEmail,
   onDenied,
 }: {
-  onDenied: () => void;
+  onDenied: (reason:unknown) => void;
   ownEmail: string | null;
   token: string;
   business: string;
@@ -52,7 +53,7 @@ export function Team({
       })
       .catch((e) => {
         if (!current) return;
-        if (e?.code === 'FORBIDDEN') return onDenied();
+        if (e?.code === 'FORBIDDEN') return onDenied(e);
         setError(message(e, 'Could not refresh the team.'));
       });
     return () => {
@@ -75,7 +76,7 @@ export function Team({
       setNotice(next ? 'Role changed to ' + saved.role + '.' : 'Access removed.');
       setRefresh((v) => v + 1);
     } catch (e) {
-      if ((e as { code?: string })?.code === 'FORBIDDEN') return onDenied();
+      if ((e as { code?: string })?.code === 'FORBIDDEN') return onDenied(e);
       setError(message(e, 'Could not confirm the change. Refresh the team before retrying.'));
     } finally {
       setBusy(false);
@@ -105,7 +106,7 @@ export function Team({
       setRefresh((v) => v + 1);
       form.reset();
     } catch (e) {
-      if ((e as { code?: string })?.code === 'FORBIDDEN') return onDenied();
+      if ((e as { code?: string })?.code === 'FORBIDDEN') return onDenied(e);
       setError(message(e, 'Could not issue this invitation. Check the email and your permissions.'));
     } finally {
       setBusy(false);
@@ -224,7 +225,7 @@ export function Team({
           <button onClick={() => setCode('')}>Hide code</button>
         </div>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <RequestError text={error}/>}
       <h3>Invitation history</h3>
       <button
         disabled={busy}
@@ -307,7 +308,7 @@ export function Join({ user, onJoined }: { user: User; onJoined: (id: string) =>
         <input name="code" autoComplete="off" required />
       </label>
       <button disabled={busy || !verified}>Join business</button>
-      {error && <p role="alert">{error}</p>}
+      {error && <RequestError text={error}/>}
     </form>
   );
 }

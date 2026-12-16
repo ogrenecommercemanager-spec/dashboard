@@ -22,3 +22,6 @@ body:has(.owner) {background:#f3f6f4}
 .agents small {display:block;margin:6px 0;color:#415d52}
 .agents summary {cursor:pointer;font-size:14px}
 .agents blockquote,.agents .agent-setup {margin:16px 0;padding:16px;border-radius:10px;background:#edf7ef;white-space:pre-wrap}
+.request-ref {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 14px;color:#526660}
+.request-ref code {user-select:all;font-size:12px}
+.request-ref button {font-size:13px;padding:6px 10px}

@@ -75,7 +75,8 @@ pub async fn audit(
     .bind(action)
     .bind(request)
     .execute(db)
-    .await?;
+    .await
+    .inspect_err(|_| crate::telemetry::failure("audit"))?;
     Ok(())
 }
 
@@ -146,7 +147,8 @@ pub async fn change(
     .bind(action)
     .bind(request)
     .execute(db)
-    .await?;
+    .await
+    .inspect_err(|_| crate::telemetry::failure("audit"))?;
     Ok(())
 }
 
@@ -180,7 +182,7 @@ async fn log_member(
     action: &str,
     request: Uuid,
 ) -> sqlx::Result<()> {
-    sqlx::query("INSERT INTO audit_events(actor_id,business_id,membership_id,action,request_id) VALUES($1,$2,$3,$4,$5)").bind(actor).bind(b).bind(id).bind(action).bind(request).execute(db).await?;
+    sqlx::query("INSERT INTO audit_events(actor_id,business_id,membership_id,action,request_id) VALUES($1,$2,$3,$4,$5)").bind(actor).bind(b).bind(id).bind(action).bind(request).execute(db).await.inspect_err(|_|crate::telemetry::failure("audit"))?;
     Ok(())
 }
 pub async fn appoint(

@@ -17,7 +17,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .json()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "info,platform_api=info".into()),
+                .unwrap_or_else(|_| "info,platform_api=info".into())
+                .add_directive("sqlx::query=off".parse()?)
+                .add_directive("reqwest=off".parse()?)
+                .add_directive("hyper=off".parse()?),
         )
         .init();
 

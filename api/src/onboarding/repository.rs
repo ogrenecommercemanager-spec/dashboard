@@ -84,6 +84,7 @@ pub async fn audit(
     .bind(actor)
     .bind(request)
     .execute(db)
-    .await?;
+    .await
+    .inspect_err(|_| crate::telemetry::failure("audit"))?;
     Ok(())
 }

@@ -1,3 +1,4 @@
+import { RequestError } from './RequestError';
 import { useEffect, useState } from 'react';
 import { getAuth, signOut } from 'firebase/auth';
 import {
@@ -23,7 +24,7 @@ export function Ownership({
   business: string;
   refresh: number;
   onChange: (message: string) => void;
-  onDenied: () => void;
+  onDenied: (reason:unknown) => void;
 }) {
   const [rows, setRows] = useState<OwnerCandidate[]>();
   const [choice, setChoice] = useState<{ person: OwnerCandidate; action: 'add' | 'transfer' }>();
@@ -41,7 +42,7 @@ export function Ownership({
       })
       .catch((e: APIError) => {
         if (!current) return;
-        if (e?.code === 'FORBIDDEN') return onDenied();
+        if (e?.code === 'FORBIDDEN') return onDenied(e);
         setError('Could not load ownership. Refresh the team.' + reference(e));
       });
     return () => {
@@ -59,7 +60,7 @@ export function Ownership({
       );
     } catch (reason) {
       const e = reason as APIError;
-      if (e?.code === 'FORBIDDEN') return onDenied();
+      if (e?.code === 'FORBIDDEN') return onDenied(e);
       setError('Refresh the team to check ownership before retrying.' + reference(e));
     } finally {
       setBusy(false);
@@ -69,7 +70,7 @@ export function Ownership({
   return (
     <div>
       <h3>Business ownership</h3>
-      {error && <p role="alert">{error}</p>}
+      {error && <RequestError text={error}/>}
       {rows && (
         <>
           <p>
@@ -179,7 +180,7 @@ export function AccountClosure({
             invitations. Order history and audit records stay with each business. Your local Firebase
             login remains.
           </p>
-          {error && <p role="alert">{error}</p>}
+          {error && <RequestError text={error}/>}
           <button className="remove" disabled={busy} onClick={close}>
             Confirm account closure
           </button>

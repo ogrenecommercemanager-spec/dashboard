@@ -19,7 +19,7 @@ pub async fn list(
     if !(1..=100).contains(&limit) {
         return Err(Failure::Invalid);
     }
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::telemetry::begin(pool).await?;
     crate::tenancy::set_context(&mut tx, subject, business).await?;
     if !crate::tenancy::allowed(&mut tx, subject, business, "catalog.edit").await? {
         tx.rollback().await?;
@@ -96,7 +96,7 @@ pub async fn save(
     {
         return Err(Failure::Invalid);
     }
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::telemetry::begin(pool).await?;
     crate::tenancy::set_context(&mut tx, subject, business).await?;
     if !crate::tenancy::allowed(&mut tx, subject, business, "catalog.edit").await? {
         return Err(Failure::Forbidden);
@@ -125,5 +125,6 @@ pub async fn save(
     };
     repository::audit(&mut tx, business, product.id, action, request_id).await?;
     tx.commit().await?;
+    crate::telemetry::target(product.id);
     Ok(product)
 }

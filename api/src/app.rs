@@ -82,6 +82,7 @@ fn configure(state: AppState, verifier: Option<crate::firebase::Verifier>) -> Ro
 }
 
 async fn database_readiness(State(state): State<AppState>) -> StatusCode {
+    let _timer = crate::telemetry::stage(crate::telemetry::Stage::Database);
     match tokio::time::timeout(
         Duration::from_secs(2),
         repository::check_read_access(&state.pool),

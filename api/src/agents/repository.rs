@@ -161,6 +161,7 @@ pub async fn record(db: &mut PgConnection, event: Event<'_>) -> sqlx::Result<Uui
     .bind(event.draft.map(|d| d.0))
     .bind(event.draft.map(|d| d.1))
     .execute(db)
-    .await?;
+    .await
+    .inspect_err(|_| crate::telemetry::failure("audit"))?;
     Ok(id)
 }

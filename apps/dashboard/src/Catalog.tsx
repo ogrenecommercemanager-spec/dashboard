@@ -1,3 +1,4 @@
+import { RequestError, requestRef } from './RequestError';
 import { Agents } from './Agents';
 import { PriceInput } from './PriceInput';
 import { DraftOrderForm } from "./DraftOrderForm";
@@ -10,7 +11,7 @@ const stores = [
 ];
 type Store = typeof stores[number] & {role?:string};
 
-export function Catalog({ active, principal, onDenied }: {onDenied?:()=>void;active?: Store; principal?: string}) {
+export function Catalog({ active, principal, onDenied }: {onDenied?:(reason:unknown)=>void;active?: Store; principal?: string}) {
   // The workspace keys the catalog by business. A refreshed token for the
   // same store must not discard a draft confirmation or an in-progress edit.
   const [loaded, setStore] = useState<Store>();
@@ -47,7 +48,7 @@ export function Catalog({ active, principal, onDenied }: {onDenied?:()=>void;act
       setCursor(page.nextCursor);
       setStore(next);
     } catch (err) {
-      if (onDenied && (err as {code?:string})?.code === 'FORBIDDEN') return onDenied();
+      if (onDenied && (err as {code?:string})?.code === 'FORBIDDEN') return onDenied(err);
       const id = (err as {request_id?: string} | null)?.request_id;
       setError('Could not load products.' + (id ? ' Request ID ' + id : ''));
     } finally {
@@ -93,10 +94,10 @@ export function Catalog({ active, principal, onDenied }: {onDenied?:()=>void;act
       select();
       setNotice(editing ? 'Product updated.' : 'Product created.');
     } catch (err) {
-      if (onDenied && (err as {code?:string})?.code === 'FORBIDDEN') return onDenied();
-      setError((err as {code?: string} | null)?.code === 'DUPLICATE_SLUG'
+      if (onDenied && (err as {code?:string})?.code === 'FORBIDDEN') return onDenied(err);
+      setError(((err as {code?: string} | null)?.code === 'DUPLICATE_SLUG'
         ? 'That slug is already in use in this store.'
-        : 'Could not confirm the save. Reload the store to check.');
+        : 'Could not confirm the save. Reload the store to check.') + requestRef(err));
     } finally {
       setBusy(false);
     }
@@ -131,7 +132,7 @@ export function Catalog({ active, principal, onDenied }: {onDenied?:()=>void;act
       </form>
       {permissions.includes('orders.draft') && <DraftOrderForm onDenied={onDenied} key={store.id} principal={principal} token={store.token} business={store.id} products={products.filter(p => p.unit_price_minor != null)} />}
     </>}
-    {error && <p role="alert">{error}</p>}
+    {error && <RequestError text={error}/>}
     {(busy || notice) && <p role="status">{busy ? 'Working…' : notice}</p>}
   </section>
     {active && permissions.includes('agents.manage') &&

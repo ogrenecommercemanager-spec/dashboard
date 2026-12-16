@@ -45,7 +45,12 @@ impl IntoResponse for ApiError {
 
 // Render errors at the router boundary, including extractor and routing failures.
 // Never log a raw URL, credential, body, or database diagnostic.
-pub async fn trace(mut request: Request, next: Next) -> Response {
+pub async fn trace(request: Request, next: Next) -> Response {
+    crate::telemetry::TRACE
+        .scope(Default::default(), traced(request, next))
+        .await
+}
+async fn traced(mut request: Request, next: Next) -> Response {
     let start = Instant::now();
     let id = Uuid::new_v4();
     request.extensions_mut().insert(RequestId(id));
@@ -83,7 +88,13 @@ pub async fn trace(mut request: Request, next: Next) -> Response {
     response
         .headers_mut()
         .insert("x-request-id", id.to_string().parse().unwrap());
-    tracing::info!(request_id=%id, %method, route=route.as_ref().map_or("unmatched",MatchedPath::as_str),
-        code=code_label,status=status.as_u16(), elapsed_ms=start.elapsed().as_millis() as u64, "HTTP request");
+    crate::telemetry::finish(
+        id,
+        method.as_str(),
+        route.as_ref().map_or("unmatched", MatchedPath::as_str),
+        status.as_u16(),
+        code_label,
+        start,
+    );
     response
 }

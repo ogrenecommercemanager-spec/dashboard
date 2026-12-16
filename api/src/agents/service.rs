@@ -54,7 +54,7 @@ async fn owner(
     pool: &PgPool,
     ctx: &Context,
 ) -> Result<(Transaction<'static, Postgres>, Source), Failure> {
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::telemetry::begin(pool).await?;
     repo::lock(&mut tx, ctx.business).await?;
     let (actor, membership) = repo::owner(&mut tx, ctx).await?.ok_or(Failure::Denied)?;
     Ok((tx, Source { actor, membership }))
@@ -90,6 +90,7 @@ pub async fn grant(pool: &PgPool, ctx: &Context, product: Uuid) -> Result<(Uuid,
     )
     .await?;
     tx.commit().await?;
+    crate::telemetry::target(id);
     Ok((id, token))
 }
 pub async fn revoke(pool: &PgPool, ctx: &Context, id: Uuid) -> Result<(), Failure> {
@@ -110,6 +111,7 @@ pub async fn revoke(pool: &PgPool, ctx: &Context, id: Uuid) -> Result<(), Failur
     )
     .await?;
     tx.commit().await?;
+    crate::telemetry::target(id);
     Ok(())
 }
 pub async fn mode(pool: &PgPool, ctx: &Context, value: &str) -> Result<(), Failure> {
@@ -145,11 +147,15 @@ pub async fn draft(
     if description.is_empty() || text.chars().count() > 1000 || text.contains('\0') {
         return Err(Failure::Invalid);
     }
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::telemetry::begin(pool).await?;
     repo::lock(&mut tx, business).await?;
+    let timer = crate::telemetry::stage(crate::telemetry::Stage::Policy);
     let (grant, actor, used) = repo::authorize(&mut tx, business, product, token)
         .await?
         .ok_or(Failure::Denied)?;
+    drop(timer);
+    crate::telemetry::agent(business, grant, actor);
+    crate::telemetry::target(product);
     if used >= 3 {
         return Err(Failure::Limit);
     }

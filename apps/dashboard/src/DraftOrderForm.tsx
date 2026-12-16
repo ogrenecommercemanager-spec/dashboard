@@ -1,7 +1,8 @@
+import { RequestError, requestRef } from './RequestError';
 import { useState, type FormEvent } from 'react';
 import { createOrder, type DraftOrder, type NewOrder, type Product } from './catalog.generated';
 
-type Props = { onDenied?:()=>void; principal?: string; token: string; business: string; products: Product[] };
+type Props = { onDenied?:(reason:unknown)=>void; principal?: string; token: string; business: string; products: Product[] };
 type Attempt = { key: string; input: NewOrder };
 
 export function DraftOrderForm({ onDenied, principal, token, business, products }: Props) {
@@ -32,13 +33,13 @@ export function DraftOrderForm({ onDenied, principal, token, business, products 
       setPending(null);
     } catch (err) {
       const code = (err as {code?: string} | null)?.code;
-      if (code === 'FORBIDDEN' && onDenied) return onDenied();
+      if (code === 'FORBIDDEN' && onDenied) return onDenied(err);
       if (code === 'PRODUCT_UNAVAILABLE' || code === 'INVALID_INPUT') {
-        setError('Choose a priced product and a positive whole quantity.');
+        setError('Choose a priced product and a positive whole quantity.'+requestRef(err));
         sessionStorage.removeItem(storageKey);
         setPending(null);
       } else {
-        setError('Draft unconfirmed. Retry to recover the same order.');
+        setError('Draft unconfirmed. Retry to recover the same order.'+requestRef(err));
       }
     } finally {
       setBusy(false);
@@ -66,7 +67,7 @@ export function DraftOrderForm({ onDenied, principal, token, business, products 
       <label>Quantity <input type="number" name="quantity" min="1" max="2147483647"
         defaultValue={pending?.input.items[0].quantity ?? 1} disabled={!!pending} required /></label>
       <button disabled={busy}>{busy ? 'Saving…' : pending ? 'Retry draft' : 'Create draft order'}</button>
-      {error && <p role="alert">{error}</p>}
+      {error && <RequestError text={error}/>}
     </fieldset>
   </form>;
 }
