@@ -6,6 +6,7 @@ Compose runs migrations and fixture setup before starting the API as platform_ru
 
 ## Engineering records
 
+- [TB-03.7 route permissions and tenant isolation](docs/tb-03-7.md)
 - [TB-03.6 ownership transfer and account closure](docs/tb-03-6.md)
 - [TB-03.5 iOS catalog parity](docs/tb-03-5.md)
 - [TB-03.4 delegated description drafts](docs/tb-03-4.md)

@@ -297,3 +297,22 @@ async fn assert_clean(pool: &PgPool, backend: i32) {
 
 #[path = "tenant_isolation/permissions.rs"]
 mod permissions;
+
+#[sqlx::test(migrations = "./migrations")]
+async fn reject_ambiguous_business_scope(admin: PgPool) {
+    let pool = setup(&admin).await;
+    for (first, second) in [(A, B), (B, A), (A, A)] {
+        let app = create_router(AppState {
+            pool: pool.clone(),
+            local_only: true,
+        });
+        let req = Request::builder()
+            .uri("/v1/products")
+            .header("authorization", format!("Bearer {}", A.token))
+            .header("x-business-id", first.business.to_string())
+            .header("x-business-id", second.business.to_string())
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(app.oneshot(req).await.unwrap().status(), 400);
+    }
+}

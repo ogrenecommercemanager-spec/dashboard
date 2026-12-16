@@ -70,9 +70,10 @@ impl FromRequestParts<AppState> for Context {
     type Rejection = Response;
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Response> {
         let subject = Identity::from_request_parts(parts, state).await?;
-        let business = parts
-            .headers
-            .get("x-business-id")
+        let mut scopes = parts.headers.get_all("x-business-id").iter();
+        let business = scopes
+            .next()
+            .filter(|_| scopes.next().is_none())
             .and_then(|v| v.to_str().ok()?.parse().ok())
             .ok_or_else(|| rejection(StatusCode::BAD_REQUEST, "INVALID_INPUT"))?;
         Ok(Self {

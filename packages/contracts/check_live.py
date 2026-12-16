@@ -5,6 +5,7 @@ from http.client import HTTPConnection
 from pathlib import Path
 from uuid import UUID, uuid4
 
+from check_policy import ACCOUNT, AGENT as AGENT_ACTION, ROLES, ROUTES, validate_policy
 from jsonschema import Draft4Validator, FormatChecker
 from openapi_spec_validator import validate
 
@@ -109,7 +110,62 @@ def staff_account(*, password=None):
 AGENT = ("/v1/agent-grants", "/v1/agent-grants/{id}", "/v1/agent-mode", "/v1/agent/description-drafts")
 
 
-def agent_checks(port, accounts, product, worker, manager):
+def route_matrix(port, accounts, product, issued, worker, manager, member):
+    """Use only the accounts created for this run. No shared fixture IDs."""
+    owner, store, _ = accounts[0]
+    outsider, second, _ = accounts[1]
+    active = dict(firebase=owner, business=store["id"])
+    other = dict(firebase=outsider, business=second["id"])
+    item = product["id"]
+    order = dict(items=[dict(product_id=item, quantity=1)])
+    payloads = {
+        "createBusiness": dict(name="Unreachable"),
+        "createProduct": dict(name="Cedar", slug="cedar"),
+        "updateProduct": dict(name="Unexpected"),
+        "createOrder": order,
+        "inviteStaff": dict(email=uuid4().hex+"@example.invalid", role="employee"),
+        "acceptInvitation": dict(code=str(uuid4())),
+        "changeRole": dict(role="admin"),
+        "grantAgent": dict(product_id=item),
+        "setAgentMode": dict(mode="paused"),
+        "saveAgentDraft": dict(product_id=item, description="Sample"),
+        "appointOwner": dict(membership_id=member, action="transfer"),
+    }
+    ids = {"updateProduct": item, "changeRole": member, "removeMember": member,
+           "revokeAgent": issued["id"]}
+    scoped_cases = []
+    for route, rule in ROUTES.items():
+        method, path = route.split()
+        op = SPEC["paths"][path][method.lower()]
+        name = op["operationId"]
+        assert ("requestBody" in op) == (name in payloads), name
+        if "{id}" in path:
+            path = path.replace("{id}", ids[name])
+        body = payloads.get(name)
+        key = str(uuid4()) if name in ("createBusiness", "createOrder") else None
+        scope = None if rule in ACCOUNT else store["id"]
+        check(port, method, path, 401, body, token=None, business=scope, key=key)
+        if rule == AGENT_ACTION:
+            for caller in (active, manager, worker):
+                check(port, method, path, 401, body, **caller)
+            continue
+        check(port, method, path, 401, body, firebase=issued["token"], business=scope, key=key)
+        if rule in ACCOUNT:
+            continue
+        scoped_cases.append((method, path, body, key))
+        check(port, method, path, 403, body, firebase=outsider, business=scope, key=key)
+        for role, caller in (("employee", worker), ("admin", manager)):
+            if rule.split()[0] not in ROLES[role]:
+                check(port, method, path, 403, body, key=key, **caller)
+    # A valid owner in B must not resolve an A resource, even with a valid B scope.
+    check(port, "PATCH", PRODUCTS+"/"+item, 404, dict(name="Foreign"), **other)
+    check(port, "POST", ORDERS, 404, order, key=str(uuid4()), **other)
+    check(port, "POST", "/v1/ownership", 404, payloads["appointOwner"], **other)
+    assert check(port, "GET", PRODUCTS, 200, **active)[0][0]["unit_price_minor"] == 1299
+    return scoped_cases
+
+
+def agent_checks(port, accounts, product, worker, manager, member):
     grants, _, mode, drafts = AGENT
     owner, store, _ = accounts[0]
     other, foreign, _ = accounts[1]
@@ -120,6 +176,7 @@ def agent_checks(port, accounts, product, worker, manager):
     check(port, "POST", grants, 404, wrong, **scope)
     check(port, "POST", grants, 400, dict(target, scope="refund"), **scope)
     issued = check(port, "POST", grants, 201, target, **scope)[0]
+    scoped_cases = route_matrix(port, accounts, product, issued, worker, manager, member)
     path = grants + "/" + issued["id"]
     agent = dict(firebase=issued["token"], business=store["id"])
     pause = dict(mode="paused")
@@ -156,6 +213,7 @@ def agent_checks(port, accounts, product, worker, manager):
     assert check(port, "GET", PRODUCTS, 200, **scope)[0][0]["unit_price_minor"] == 1299
     check(port, "DELETE", path, 200, **scope)
     check(port, "POST", drafts, 403, body, **agent)
+    return scoped_cases
 
 
 def team(port, accounts, product):
@@ -214,7 +272,10 @@ def team(port, accounts, product):
     paths = {m["role"]: members + "/" + m["id"] for m in rows}
     worker = dict(firebase=employee, business=store["id"])
     manager = dict(firebase=admin, business=store["id"])
-    agent_checks(port, accounts, product, worker, manager)
+    scoped_cases = agent_checks(port, accounts, product, worker, manager, paths["employee"].split("/")[-1])
+    for role, caller in (("employee", worker), ("admin", manager)):
+        check(port, "GET", PRODUCTS, 200, **caller)
+        check(port, "POST", PRODUCTS, 201, dict(name=role, slug=role+"-unpriced"), **caller)
     second_owner = dict(firebase=accounts[1][0], business=foreign)
     for method, path in [("GET", members), ("PATCH", paths["employee"]), ("DELETE", paths["employee"])]:
         body = {"role":"admin"} if method == "PATCH" else None
@@ -238,9 +299,11 @@ def team(port, accounts, product):
     check(port, "POST", accept, 201, extra, firebase=employee, business=None)
     removed = check(port, "DELETE", paths["employee"], 200, **manager)[0]
     assert removed["status"] == "revoked"
-    check(port, "GET", PRODUCTS, 403, **worker)
-    check(port, "PATCH", target, 403, {"name":"Forbidden write"}, **worker)
-    assert check(port, "GET", PRODUCTS, 200, **scope)[0][0]["name"] == "admin edit"
+    # Reuse the original sign-in token after removal, including former write paths.
+    for method, path, body, key in scoped_cases:
+        check(port, method, path, 403, body, key=key, **worker)
+    catalog = check(port, "GET", PRODUCTS, 200, **scope)[0]
+    assert next(item for item in catalog if item["id"] == product["id"])["name"] == "admin edit"
     check(port, "GET", PRODUCTS, 200, firebase=employee, business=foreign)
     assert [m["id"] for m in check(port,"GET",OWNER[1],200,firebase=employee,business=None)[0]] == [foreign]
     check(port,"DELETE", paths["employee"],404,**scope)
@@ -435,6 +498,7 @@ def run(port):
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run without Python optimization")
+    validate_policy()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--disposable-port", required=True, type=int)
     parser.add_argument("--owners", action="store_true", help="Use only with demo-oem-031")
