@@ -4,6 +4,12 @@ BEGIN
  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'platform_runtime') THEN
    CREATE ROLE platform_runtime LOGIN PASSWORD 'local_runtime_only' NOSUPERUSER NOBYPASSRLS;
  END IF;
+EXCEPTION WHEN duplicate_object OR unique_violation THEN
+ -- Parallel SQLx databases share pg_authid. Only accept a committed peer creation.
+ IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'platform_runtime'
+                AND rolcanlogin AND NOT rolsuper AND NOT rolbypassrls) THEN
+   RAISE;
+ END IF;
 END $$;
 GRANT SELECT, INSERT ON businesses TO platform_runtime;
 GRANT SELECT ON users, memberships, products TO platform_runtime;
