@@ -16,7 +16,11 @@ test('trace a duplicate slug from the store to the private operator snapshot', a
   await page.getByLabel('Password').fill(crypto.randomUUID());
   await button('Create account').click();
   await page.getByLabel('Business name').fill('Local diagnostics test');
+  const creation = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/businesses') && r.request().method() === 'POST',
+  );
   await button('Create business').click();
+  const business = await (await creation).json();
   for (const name of ['Original', 'Private canary 38']) {
     await page.getByLabel('Product name').fill(name);
     await page.getByLabel('Slug').fill('candle');
@@ -33,11 +37,17 @@ test('trace a duplicate slug from the store to the private operator snapshot', a
   await ops.goto(pathToFileURL(file!).href);
   await ops.getByRole('button', { name: 'Requests', exact: true }).click();
   await ops.getByLabel('Filter requests').fill(id);
+  const row = ops.getByRole('row').filter({ hasText: id.slice(0, 8) });
+  await expect(row.getByText('Local diagnostics test', { exact: true })).toBeVisible({ timeout: 12000 });
+  await expect(row.getByText(business.id, { exact: true })).toBeVisible();
+  await expect(row.getByRole('cell').first()).toHaveText(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2}$/);
   await ops.getByRole('button', { name: id.slice(0, 8), exact: true }).click({ timeout: 12000 });
   const details = ops.getByRole('dialog');
   await expect(details).toContainText('DUPLICATE_SLUG');
   await expect(details).toContainText('POST /v1/products');
   await expect(details).toContainText('catalog.edit');
+  await expect(details).toContainText(business.name);
+  await expect(details).toContainText(business.id);
   await expect(details).toContainText(id);
   await expect(details).not.toContainText('Private canary');
   console.log('Request lookup in ms', Date.now() - start);

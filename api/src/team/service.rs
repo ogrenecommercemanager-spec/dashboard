@@ -126,7 +126,7 @@ pub async fn accept(pool: &PgPool, identity: &Identity, code: Uuid) -> Result<Uu
     )
     .await?;
     tx.commit().await?;
-    crate::telemetry::tenant(business);
+    crate::telemetry::tenant(business, None);
     crate::telemetry::target(id);
     Ok(business)
 }

@@ -14,13 +14,14 @@ pub async fn set_context(
     Ok(())
 }
 
-pub(super) async fn active_role(
+pub(super) async fn active_membership(
     db: &mut PgConnection,
     subject: &super::Identity,
     business: Uuid,
-) -> Result<Option<String>, sqlx::Error> {
-    sqlx::query_scalar(
-        "SELECT m.role FROM memberships m JOIN users u ON u.id=m.user_id
+) -> Result<Option<(String, Option<String>)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT m.role,b.name FROM memberships m JOIN users u ON u.id=m.user_id
+ LEFT JOIN businesses b ON b.id=m.business_id
  WHERE u.auth_provider=identity_provider() AND u.provider_subject=$1 AND m.business_id=$2
  AND m.status='active'",
     )

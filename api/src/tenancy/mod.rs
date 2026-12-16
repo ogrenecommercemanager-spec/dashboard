@@ -104,8 +104,9 @@ pub(crate) async fn allowed(
     action: &'static str,
 ) -> sqlx::Result<bool> {
     let _timer = crate::telemetry::stage(crate::telemetry::Stage::Policy);
-    let role = repository::active_role(db, identity, business).await?;
-    crate::telemetry::policy(business, role.as_deref(), action);
+    let membership = repository::active_membership(db, identity, business).await?;
+    let (role, name) = membership.unzip();
+    crate::telemetry::policy(business, name.flatten(), role.as_deref(), action);
     Ok(role.is_some_and(|r| (identity.provider != "local" || r == "owner") && permits(&r, action)))
 }
 #[test]

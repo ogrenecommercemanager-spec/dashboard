@@ -19,7 +19,16 @@ REFS = {"tenant", "actor", "target", "retry", "delegator"}
 
 
 def valid(e):
-    if not isinstance(e, dict) or set(e) != NUMBERS | REFS | {
+    if not isinstance(e, dict):
+        return False
+    business, name = e.get("business_id"), e.get("business_name")
+    if business is not None and (not e.get("tenant") or not re.fullmatch(
+            r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", business)):
+        return False
+    if name is not None and (not business or not isinstance(name, str) or not 1 <= len(name) <= 100
+                             or any(ord(c) < 32 for c in name)):
+        return False
+    if set(e) - {"business_id", "business_name"} != NUMBERS | REFS | {
             "id", "method", "route", "release", "environment", "role", "action", "outcome", "stage", "code", "parts"}:
         return False
     if not isinstance(e["parts"], dict) or set(e["parts"]) != PARTS:
@@ -112,7 +121,10 @@ def clock():
 def main():
     os.umask(0o077)
     root = Path(tempfile.mkdtemp(prefix="oem-ops-", dir="/private/tmp"))
-    monitor = Monitor()
+    serve(root, Monitor())
+
+
+def serve(root, monitor):
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
         sock.bind(str(root / "events.sock"))
         sock.settimeout(.5)

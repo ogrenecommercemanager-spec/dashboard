@@ -393,6 +393,23 @@
           gap: 14px;
         }
       }
+      .identifier {
+        display: inline-block;
+        white-space: normal;
+        width: 19ch;
+        user-select: all;
+        overflow-wrap: anywhere;
+      }
+      .business {
+        display: inline-block;
+        max-width: 16ch;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        font-weight: 600;
+      }
+      .detail code {
+        user-select: all;
+      }
     </style>
   </head>
   <body>
@@ -430,7 +447,7 @@
         <input
           id="search"
           type="search"
-          placeholder="Find a request ID, route, code or reference"
+          placeholder="Find a request ID, business, business ID, route or code"
           aria-label="Filter requests"
         />
         <select id="result" aria-label="Outcome">
@@ -451,13 +468,22 @@
       const $ = (id) => document.getElementById(id),
         ms = (u) =>
           u >= 1000000 ? (u / 1000000).toFixed(2) + ' s' : (u / 1000).toFixed(u < 10000 ? 2 : 1) + ' ms',
-        utc = (t) => new Date(t).toISOString().slice(11, 23),
-        day = (t) => new Date(t).toISOString().replace('T', ' ').slice(0, 23) + ' UTC',
+        pad = (n) => String(n).padStart(2, '0'),
+        day = (t) => {
+          const d = new Date(t);
+          return (
+            [pad(d.getMonth() + 1), pad(d.getDate()), d.getFullYear()].join('/') +
+            ' ' +
+            [d.getHours(), d.getMinutes(), d.getSeconds()].map(pad).join(':')
+          );
+        },
+        zone = Intl.DateTimeFormat().resolvedOptions().timeZone,
+        businessCount = (rows) =>
+          new Set(rows.map((e) => e.business_id || e.tenant).filter(Boolean)).size,
         key = (e) => e.method + ' ' + e.route,
         esc = (v) => String(v ?? '—').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'),
         pct = (xs, p) =>
           xs.length ? [...xs].sort((a, b) => a - b)[Math.ceil((xs.length * p) / 100) - 1] : 0,
-        unique = (a, k) => new Set(a.map((e) => e[k]).filter(Boolean)).size,
         ratio = (n, d) => (d ? ((100 * n) / d).toFixed(1) + '%' : '—'),
         label = (e) =>
           '<span class="badge ' + esc(e.outcome) + '">' + e.status + ' · ' + esc(e.code) + '</span>',
@@ -513,8 +539,8 @@
             .map(
               (b, i) =>
                 '<div class="column" title="' +
-                utc(start + ((end - start) * i) / 36).slice(0, 8) +
-                ' UTC · ' +
+                day(start + ((end - start) * i) / 36) +
+                ' · ' +
                 b[0] +
                 ' OK · ' +
                 b[1] +
@@ -526,10 +552,7 @@
             )
             .join('') +
           '</div><small>' +
-          pair(
-            utc(start).slice(0, 5),
-            'Peak ' + peak + ' per bucket · ' + utc(end).slice(0, 5) + ' UTC',
-          ) +
+          pair(day(start), 'Peak ' + peak + ' per bucket · ' + day(end)) +
           '</small>'
         );
       }
@@ -545,16 +568,26 @@
       function requests(events) {
         return (
           table(
-            ['Time · UTC', 'Request', 'Operation', 'Result', 'Duration', 'Store', 'Release'],
+            [
+              'Time (local)',
+              'Request',
+              'Business',
+              'Business ID',
+              'Operation',
+              'Result',
+              'Duration',
+              'Release',
+            ],
             events
               .slice(0, limit)
               .map((e) => [
-                utc(e.at),
+                day(e.at),
                 link(e, e.id.slice(0, 8)),
+                '<span class="business">' + esc(e.business_name) + '</span>',
+                '<code class="identifier">' + esc(e.business_id) + '</code>',
                 esc(key(e)),
                 label(e),
                 ms(e.us),
-                '<code>' + esc(e.tenant?.slice(0, 8)) + '</code>',
                 esc(e.release),
               ]),
           ) + (events.length > limit ? '<button id="more">Show more</button>' : '')
@@ -568,7 +601,7 @@
         const hints = {
           audit:
             'Audit write failed. The transaction could not commit. Check database permissions and availability.',
-          resource: 'Check for a missing resource, duplicate or conflict within the verified store.',
+          resource: 'Check for a missing resource, duplicate or conflict within the verified business.',
           identity: 'Check session validity and sign-in state.',
           external: 'Check the identity provider and its availability.',
           policy: 'Check active membership, granted scope and current permissions.',
@@ -619,7 +652,8 @@
           '</div>' +
           '<div class="detail"><h3>Verified context</h3>' +
           [
-            ['Store', e.tenant],
+            ['Business', e.business_name],
+            ['Business ID', e.business_id],
             ['Actor', e.actor],
             ['Role', e.role],
             ['Action checked', e.action],
@@ -629,11 +663,11 @@
           ]
             .map(([a, b]) => pair(a, '<code>' + esc(b) + '</code>'))
             .join('') +
-          '<small>References are private to this API run. A blank store means no store was confirmed. Use the request ID for a separate audit lookup.</small></div>' +
+          '<small>References are private to this API run. A dash means the field was unavailable or the request lacked a verified business. Use the request ID for a separate audit lookup.</small></div>' +
           (e.retry
             ? '<div class="detail"><h3>Other attempts</h3>' +
               related
-                .map((r) => pair(link(r, utc(r.at) + ' · ' + r.id.slice(0, 8)), label(r)))
+                .map((r) => pair(link(r, day(r.at) + ' · ' + r.id.slice(0, 8)), label(r)))
                 .join('') +
               (!related.length ? 'No other retained attempts.' : '') +
               '</div>'
@@ -672,6 +706,8 @@
                 key(e),
                 e.id,
                 e.actor,
+                e.business_name,
+                e.business_id,
                 e.tenant,
                 e.target,
                 e.retry,
@@ -702,9 +738,9 @@
           'Updated ' +
           day(state.updated) +
           ' · ' +
-          (state.events.length
-            ? 'Last request ' + utc(state.events.at(-1).at) + ' UTC'
-            : 'No requests received');
+          zone +
+          ' · ' +
+          (state.events.length ? 'Last request ' + day(state.events.at(-1).at) : 'No requests received');
         $('warning').innerHTML =
           (rel === 'local' && state.alerts.some((a) => a.release.startsWith('drill-'))
             ? '<div class="notice badge" style="white-space:normal">Synthetic drills are excluded. <button id="drills" class="link">Review drill incidents →</button></div>'
@@ -733,11 +769,11 @@
         const p = (k) => (n ? ms(pct(duration, k)) : '—');
         const metrics =
           '<div class="metrics">' +
-          metric('Requests', n.toLocaleString(), unique(events, 'tenant') + ' verified stores') +
+          metric('Requests', n.toLocaleString(), businessCount(events) + ' verified businesses') +
           metric(
             'Server error rate',
             ratio(errors.length, n),
-            errors.length + ' faults · ' + unique(errors, 'tenant') + ' stores',
+            errors.length + ' faults · ' + businessCount(errors) + ' businesses',
           ) +
           metric('Denied', denied.length, '401 and 403 responses') +
           metric('Latency · p95', p(95), 'p50 ' + p(50) + ' · p99 ' + p(99)) +
@@ -806,7 +842,7 @@
               'Incident history',
               alerts.length
                 ? table(
-                    ['Started · UTC', 'Signal', 'Operation', 'Release', 'Hits', 'State'],
+                    ['Started (local)', 'Signal', 'Operation', 'Release', 'Hits', 'State'],
                     alerts.map((a) => [
                       day(a.start),
                       esc(a.kind),
@@ -814,7 +850,7 @@
                       esc(a.release),
                       a.count,
                       a.recovered
-                        ? '<span class="badge">Recovered ' + utc(a.recovered) + '</span>'
+                        ? '<span class="badge">Recovered ' + day(a.recovered) + '</span>'
                         : '<span class="badge fault">Active</span>',
                     ]),
                   )
@@ -840,6 +876,14 @@
         const cutoff = Date.now() - 86400000;
         s.events = s.events.filter((e) => e.at > cutoff);
         s.alerts = s.alerts.filter((a) => a.opened > cutoff);
+        // Agent and invitation events can supply an ID without permission to read the name.
+        const names = new Map(
+          s.events
+            .filter((e) => e.business_id && e.business_name)
+            .map((e) => [e.business_id, e.business_name]),
+        );
+        for (const e of s.events)
+          if (e.business_id && !e.business_name) e.business_name = names.get(e.business_id);
         state = s;
         const sel = $('release'),
           old = sel.value,

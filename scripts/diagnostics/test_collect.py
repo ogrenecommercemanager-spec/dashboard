@@ -28,6 +28,15 @@ class CollectorTest(unittest.TestCase):
         self.assertEqual(self.m.invalid, 7)
         self.assertFalse(self.m.events)
 
+    def test_business_requires_verified_scope(self):
+        business_id = str(uuid4())
+        self.record(business_id=business_id, business_name="Outside")
+        self.record(business_name="No ID")
+        self.record(tenant="a"*16, business_id="bad", business_name="Invalid")
+        self.record(tenant="a"*16, business_id=business_id, business_name="Cedar & Co.")
+        self.assertEqual(self.m.invalid, 3)
+        self.assertEqual(self.m.events[0]["business_name"], "Cedar & Co.")
+
     def test_bounds_and_expiry(self):
         for _ in range(LIMIT + 5):
             self.record(status=500, outcome="fault")

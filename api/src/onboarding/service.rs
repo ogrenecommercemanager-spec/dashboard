@@ -74,7 +74,7 @@ pub async fn create(
             .ok_or(Failure::Conflict)?
     };
     tx.commit().await?;
-    crate::telemetry::tenant(result.id);
+    crate::telemetry::tenant(result.id, Some(result.name.clone()));
     Ok(result)
 }
 

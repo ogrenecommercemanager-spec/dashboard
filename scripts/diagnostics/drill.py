@@ -93,7 +93,7 @@ def exercise():
         start(stack, 18039, None)
         start(stack, 18040, OPS/"absent.sock")
         port = 18038
-        biz = call(port,"POST","/v1/businesses",201,owner,body={"name":CANARY},key=str(uuid4()))[0]["id"]
+        biz = call(port,"POST","/v1/businesses",201,owner,body={"name":"Diagnostics demo"},key=str(uuid4()))[0]["id"]
         def get(p):
             return call(p,"GET","/v1/products",200,owner,biz)[2]
         get(18040)
@@ -136,10 +136,13 @@ def exercise():
             save("healthy-"+str(i))
         time.sleep(2)
     raw = (OPS/"snapshot.js").read_text()
-    text = raw + "".join(f.read_text() for f in OPS.glob(RELEASE+"-*.log"))
-    assert all(secret not in text for secret in (owner, outsider, email, CANARY, key, biz, product))
+    logs = "".join(f.read_text() for f in OPS.glob(RELEASE+"-*.log"))
+    assert biz not in logs and "Diagnostics demo" not in logs
+    assert all(secret not in raw + logs for secret in (owner, outsider, email, CANARY, key, product))
     state = json.loads(raw[len("window.receive("):-2])
     events = {e["id"]:e for e in state["events"] if e["release"]==RELEASE}
+    assert not events[denied]["business_id"] and not events[denied]["business_name"]
+    assert events[failures[0]]["business_id"] == biz and events[failures[0]]["business_name"] == "Diagnostics demo"
     assert events[denied]["tenant"] is None and events[denied]["outcome"]=="denied"
     assert len({events[i]["retry"] for i in retries})==1 and events[retries[0]]["retry"]
     assert all(events[i]["stage"]=="audit" for i in failures)

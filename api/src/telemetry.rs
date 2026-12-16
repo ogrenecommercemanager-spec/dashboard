@@ -24,6 +24,8 @@ pub struct Trace {
     micros: [u64; 6],
     actor: Option<String>,
     tenant: Option<String>,
+    business_id: Option<Uuid>,
+    business_name: Option<String>,
     retry: Option<String>,
     delegator: Option<String>,
     role: Option<&'static str>,
@@ -42,6 +44,8 @@ impl Default for Trace {
             micros: [0; 6],
             actor: None,
             tenant: None,
+            business_id: None,
+            business_name: None,
             retry: None,
             delegator: None,
             role: None,
@@ -102,10 +106,15 @@ fn reference(kind: &str, value: &[u8]) -> String {
 pub fn actor(provider: &str, uid: &str) {
     update(|t| t.actor = Some(reference(provider, uid.as_bytes())));
 }
-pub fn tenant(id: Uuid) {
-    update(|t| t.tenant = Some(reference("tenant", id.as_bytes())));
+// Only call after verifying membership, a bound agent grant or committed onboarding.
+pub fn tenant(id: Uuid, name: Option<String>) {
+    update(|t| {
+        t.tenant = Some(reference("tenant", id.as_bytes()));
+        t.business_id = Some(id);
+        t.business_name = name;
+    });
 }
-pub fn policy(business: Uuid, role: Option<&str>, action: &'static str) {
+pub fn policy(business: Uuid, name: Option<String>, role: Option<&str>, action: &'static str) {
     update(|t| {
         t.action = Some(action);
         t.role = match role {
@@ -115,12 +124,14 @@ pub fn policy(business: Uuid, role: Option<&str>, action: &'static str) {
             _ => None,
         };
         if t.role.is_some() {
-            t.tenant = Some(reference("tenant", business.as_bytes()))
+            t.tenant = Some(reference("tenant", business.as_bytes()));
+            t.business_id = Some(business);
+            t.business_name = name;
         }
     });
 }
 pub fn agent(business: Uuid, grant: Uuid, owner: Uuid) {
-    tenant(business);
+    tenant(business, None);
     update(|t| {
         t.actor = Some(reference("grant", grant.as_bytes()));
         t.delegator = Some(reference("delegator", owner.as_bytes()));
@@ -200,6 +211,7 @@ pub fn finish(id: Uuid, method: &str, route: &str, status: u16, code: &str, star
  "release":release,"environment":environment,"us":elapsed_us,
  "parts":{"handler":handler,"identity":identity,"external":external,"pool":pool,"transaction":database,"policy":policy},
  "busy":t.in_use,"capacity":t.capacity,"actor":t.actor,"tenant":t.tenant,"role":t.role,
+ "business_id":t.business_id,"business_name":t.business_name,
  "action":t.action,"target":t.target,"retry":t.retry,"delegator":t.delegator,
  "dropped":DROPS.load(std::sync::atomic::Ordering::Relaxed)});
             if let Some((socket, path)) = OUTPUT.as_ref() {
