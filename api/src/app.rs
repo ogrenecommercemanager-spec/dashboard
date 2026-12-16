@@ -41,6 +41,11 @@ fn configure(state: AppState, verifier: Option<crate::firebase::Verifier>) -> Ro
                 "/v1/businesses",
                 get(crate::onboarding::list).post(crate::onboarding::create),
             )
+            .route(
+                "/v1/invitations",
+                get(crate::team::list).post(crate::team::invite),
+            )
+            .route("/v1/invitations/accept", post(crate::team::accept))
             .layer(axum::Extension(auth))
     } else {
         router

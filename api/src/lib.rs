@@ -6,5 +6,6 @@ pub mod firebase;
 mod onboarding;
 mod orders;
 pub mod state;
+mod team;
 mod tenancy;
 pub use tenancy::restricted;

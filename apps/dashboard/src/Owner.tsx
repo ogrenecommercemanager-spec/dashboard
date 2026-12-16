@@ -2,7 +2,8 @@ import { useEffect, useState, useMemo, type FormEvent } from 'react';
 import { initializeApp } from 'firebase/app';
 import { initializeAuth, inMemoryPersistence, connectAuthEmulator, onIdTokenChanged,
   createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
-import { getMe, listBusinesses, createBusiness, type Business } from './catalog.generated';
+import { staffPolicyV1, getMe, listBusinesses, createBusiness, type Business } from './catalog.generated';
+import {Team, Join} from './Team';
 import { Catalog } from './Catalog';
 import './owner.css';
 
@@ -42,7 +43,7 @@ export function Owner() {
     </header>
     {identity ? <Workspace key={identity.user.uid} session={identity} /> :
       <form onSubmit={enter}>
-        <h1>Owner sign-in</h1>
+        <h1>Workspace sign-in</h1>
         <p>Use a disposable email and password for this local demo.</p>
         <label>Email<input name="email" type="email" autoComplete="off" required /></label>
         <label>Password<input name="password" type="password" minLength={6} required /></label>
@@ -56,14 +57,14 @@ export function Owner() {
 function Workspace({ session }: {session: {user: User}}) {
   const {user} = session;
   const [account, setAccount] = useState<{id:string; token:string; stores:Business[]}>();
-  const [index, setIndex] = useState(0);
+  const [selectedId, setSelectedId] = useState<string>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
   const active = useMemo(() => {
-    const store = account?.stores[index];
-    return account && store ? {id:store.id, label:store.name, token:account.token} : undefined;
-  }, [account, index]);
+    const store = account?.stores.find(s => s.id === selectedId) ?? account?.stores[0];
+    return account && store ? {id:store.id, role:store.role, label:store.name, token:account.token} : undefined;
+  }, [account, selectedId]);
 
   function report(e: unknown) {
     const ref = (e as {request_id?:string})?.request_id;
@@ -75,7 +76,9 @@ function Workspace({ session }: {session: {user: User}}) {
       const token = await user.getIdToken();
       const {id} = await getMe(token);
       const stores = await listBusinesses(token);
-      if (current) setAccount({id,token,stores});
+      if (current) {
+        setAccount({id,token,stores});
+      }
     }
     open().catch(e => { if (current) report(e); });
     return () => { current = false; };
@@ -98,7 +101,7 @@ function Workspace({ session }: {session: {user: User}}) {
       const selected = stores.findIndex(s => s.id === created.id);
       if (selected < 0) throw Error();
       sessionStorage.removeItem(slot);
-      setIndex(selected);
+      setSelectedId(created.id);
       setAccount({...account,token,stores});
     } catch (e) { report(e); }
     finally { setBusy(false); }
@@ -109,14 +112,18 @@ function Workspace({ session }: {session: {user: User}}) {
       <p role="status">Opening your workspace…</p> :
       active ? <>
         <h1>{active.label}</h1>
-        {account.stores.length > 1 && <label>Business<select value={index} onChange={e => setIndex(Number(e.target.value))}>
-          {account.stores.map((store,i) => <option key={store.id} value={i}>{store.name}</option>)}
+        {account.stores.length > 1 && <label>Business<select value={active.id} onChange={e => setSelectedId(e.target.value)}>
+          {account.stores.map(store => <option key={store.id} value={store.id}>{store.name}</option>)}
         </select></label>}
+        <p>{user.email} · {active.role}</p>
         <Catalog key={active.id} active={active} principal={account.id} />
+        {staffPolicyV1[active.role]?.includes('staff.invite.employee') &&
+          <Team key={active.id} token={active.token} business={active.id} role={active.role}/>}
       </> : <form onSubmit={create}>
         <h1>Create your business</h1>
         <label>Business name<input name="name" required maxLength={100} /></label>
         <button disabled={busy}>{busy ? 'Creating…' : 'Create business'}</button>
       </form>}
+    {account && <Join key={active?.id} user={user} onJoined={id=>{setSelectedId(id);setError('');setAccount(undefined);setRetry(v=>v+1);}}/>}
   </>;
 }

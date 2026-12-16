@@ -7,6 +7,7 @@ use uuid::Uuid;
 pub struct Business {
     pub id: Uuid,
     pub name: String,
+    pub role: String,
 }
 #[derive(Debug)]
 pub enum Failure {
@@ -57,6 +58,7 @@ pub async fn create(
     let b = Business {
         id: Uuid::new_v4(),
         name: name.into(),
+        role: "owner".into(),
     };
     let (mut tx, actor) = begin(pool, identity, b.id).await?;
     let result = if repository::insert(&mut tx, actor, &b, key).await? {
@@ -99,6 +101,7 @@ mod tests {
             .await
             .unwrap();
         let user = Identity {
+            verified_email: None,
             provider: "firebase-emulator",
             uid: "owner-a".into(),
             request_id: Uuid::new_v4(),
@@ -125,6 +128,7 @@ mod tests {
         .unwrap();
         assert_eq!(events, [(actor, first.id, user.request_id)]);
         let other = Identity {
+            verified_email: None,
             provider: "firebase-emulator",
             uid: "owner-b".into(),
             request_id: Uuid::new_v4(),
@@ -134,7 +138,7 @@ mod tests {
         tenancy::set_context(&mut tx, &other, first.id)
             .await
             .unwrap();
-        assert!(!tenancy::is_active_owner(&mut tx, &other, first.id)
+        assert!(!tenancy::allowed(&mut tx, &other, first.id, "catalog.edit")
             .await
             .unwrap());
         assert_eq!(

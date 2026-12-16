@@ -30,6 +30,9 @@ struct Claims {
     exp: u64,
     iat: u64,
     auth_time: u64,
+    email: Option<String>,
+    #[serde(default)]
+    email_verified: bool,
 }
 
 impl Verifier {
@@ -87,7 +90,10 @@ impl Verifier {
             .ok_or(Invalid)?;
         DecodingKey::from_jwk(key).map_err(|_| Invalid)
     }
-    pub(crate) async fn verify(&self, token: &str) -> Result<(String, &'static str), Failure> {
+    pub(crate) async fn verify(
+        &self,
+        token: &str,
+    ) -> Result<(String, &'static str, Option<String>), Failure> {
         let issuer = format!("https://securetoken.google.com/{}", self.project);
         let demo = self.project == DEMO;
         let claims: Claims = if demo {
@@ -149,6 +155,12 @@ impl Verifier {
                 .json::<serde_json::Value>()
                 .await
                 .map_err(|_| Unavailable)?;
+            if claims.email_verified
+                && (data["users"][0]["emailVerified"] != true
+                    || data["users"][0]["email"].as_str() != claims.email.as_deref())
+            {
+                return Err(Invalid);
+            }
             if data["users"][0]["localId"] != claims.sub || data["users"][0]["disabled"] == true {
                 return Err(Invalid);
             }
@@ -164,6 +176,10 @@ impl Verifier {
             } else {
                 "firebase"
             },
+            claims
+                .email
+                .filter(|_| claims.email_verified)
+                .map(|e| e.to_ascii_lowercase()),
         ))
     }
 }
@@ -200,7 +216,7 @@ mod tests {
         let verified = verifier.verify(&signed).await.unwrap();
         assert_eq!(
             verified,
-            ("synthetic-project:test-owner".into(), "firebase")
+            ("synthetic-project:test-owner".into(), "firebase", None)
         );
         for (field, value) in [
             ("exp", json!(now - 1)),

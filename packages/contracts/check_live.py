@@ -70,7 +70,77 @@ def check(port, method, path, expected, data=None, *, business=A, token="a", key
         conn.close()
 
 
+TEAM = ("/v1/invitations", "/v1/invitations/accept")
 OWNER = ("/v1/me", "/v1/businesses")
+
+
+def staff_account():
+    """Return a signed-in test account and its verified session, using only demo Auth."""
+    def call(action, data):
+        conn = HTTPConnection("127.0.0.1", 19099, timeout=5)
+        conn.request("POST", "/identitytoolkit.googleapis.com/v1/accounts:" + action + "?key=demo-only",
+                     json.dumps(data), {"Content-Type": "application/json"})
+        response = conn.getresponse()
+        assert response.status == 200, (action, response.status)
+        body = json.loads(response.read())
+        conn.close()
+        return body
+
+    email = uuid4().hex + "@example.invalid"
+    credentials = dict(email=email, password=uuid4().hex, returnSecureToken=True)
+    original = call("signUp", credentials)["idToken"]
+    call("sendOobCode", dict(requestType="VERIFY_EMAIL", idToken=original))
+    conn = HTTPConnection("127.0.0.1", 19099, timeout=5)
+    conn.request("GET", "/emulator/v1/projects/demo-oem-031/oobCodes")
+    codes = json.loads(conn.getresponse().read())["oobCodes"]
+    conn.close()
+    code = next(item["oobCode"] for item in codes if item["email"] == email)
+    call("update", dict(oobCode=code))
+    return email, original, call("signInWithPassword", credentials)["idToken"]
+
+
+def team(port, accounts, product):
+    invitations, accept = TEAM
+    owner, store, _ = accounts[0]
+    scope = dict(firebase=owner, business=store["id"])
+    foreign = accounts[1][1]["id"]
+    email, unverified, employee = staff_account()
+    other_email, _, admin = staff_account()
+    staff = dict(email=email, role="employee")
+    for method, path in [("GET", invitations), ("POST", invitations), ("POST", accept)]:
+        check(port, method, path, 401, token=None)
+        check(port, method, path, 400, {} if method == "POST" else None, firebase=owner, business=None)
+    check(port, "POST", invitations, 403, staff, firebase=owner, business=foreign)
+    check(port, "POST", invitations, 400, dict(email=email, role="owner"), **scope)
+    code = check(port, "POST", invitations, 201, staff, **scope)[0]
+    for wrong in [unverified, admin]:
+        check(port, "POST", accept, 403, code, firebase=wrong, business=None)
+    check(port, "POST", accept, 400, dict(**code, role="admin"), firebase=employee, business=None)
+    assert check(port, "POST", accept, 201, code, firebase=employee, business=None)[0]["business_id"] == store["id"]
+    check(port, "POST", accept, 403, code, firebase=employee, business=None)
+    second = check(port, "POST", invitations, 201, dict(email=email, role="admin"), **scope)[0]
+    check(port, "POST", accept, 409, second, firebase=employee, business=None)
+    admin_code = check(port, "POST", invitations, 201, dict(email=other_email, role="admin"), **scope)[0]
+    check(port, "POST", accept, 201, admin_code, firebase=admin, business=None)
+    target = PRODUCTS + "/" + product["id"]
+    for token, role in [(employee, "employee"), (admin, "admin")]:
+        caller = dict(firebase=token, business=store["id"])
+        businesses = check(port, "GET", OWNER[1], 200, firebase=token, business=None)[0]
+        assert businesses == [dict(store, role=role)]
+        check(port, "GET", PRODUCTS, 403, firebase=token, business=foreign)
+        check(port, "PATCH", target, 403, {"name": "Denied"}, firebase=token, business=foreign)
+        check(port, "PATCH", target, 403, {"unit_price_minor": 1}, **caller)
+        check(port, "POST", PRODUCTS, 403, {"name":"Denied","slug":"denied","unit_price_minor":1}, **caller)
+        check(port, "PATCH", target, 200, {"name": role + " edit"}, **caller)
+        check(port, "POST", invitations, 403, dict(email=email, role="admin"), **caller)
+        check(port, "POST", invitations, 201 if role=="admin" else 403,
+              dict(email=uuid4().hex+"@example.invalid",role="employee"), **caller)
+        check(port, "GET", invitations, 200 if role=="admin" else 403, **caller)
+        draft = {"items": [{"product_id": product["id"], "quantity": 1}]}
+        check(port, "POST", ORDERS, 201 if role=="admin" else 403, draft, key=str(uuid4()), **caller)
+    history = check(port, "GET", invitations, 200, **scope)[0]
+    assert sum(i["status"]=="accepted" for i in history)==2
+    assert all("code" not in i for i in history)
 
 
 def owners(port):
@@ -127,7 +197,8 @@ def owners(port):
     draft = {"items": [{"product_id": saved["id"], "quantity": 2}]}
     order = check(port, "POST", ORDERS, 201, draft, key=str(uuid4()), **scope)[0]
     assert order["items"][0]["unit_price_minor"] == 1299
-    expected = {(p, m, status) for p in OWNER for m, op in SPEC["paths"][p].items()
+    team(port, accounts, saved)
+    expected = {(p, m, status) for p in OWNER + TEAM for m, op in SPEC["paths"][p].items()
                 for status in op["responses"] if not status.startswith("5")}
     assert expected <= covered, expected - covered
     print(f"Verified {len(seen)} owner-mode responses including foreign reads and writes")
@@ -187,7 +258,7 @@ def run(port):
     check(port, "POST", ORDERS, 201, draft, key=key)
     draft["items"][0]["quantity"] = 2
     check(port, "POST", ORDERS, 409, draft, key=key)
-    expected = {(path, method, status) for path, ops in SPEC["paths"].items() if path not in OWNER
+    expected = {(path, method, status) for path, ops in SPEC["paths"].items() if path not in OWNER + TEAM
                 for method, op in ops.items() for status in op["responses"] if status != "500"}
     assert expected <= covered, expected - covered
     print(f"Verified {len(seen)} responses and {len(covered)} documented operation/status pairs")

@@ -9,11 +9,12 @@ use axum::{
     http::{request::Parts, StatusCode},
     response::Response,
 };
-pub use repository::{is_active_owner, restricted, set_context};
+pub use repository::{restricted, set_context};
 use uuid::Uuid;
 
 pub(crate) struct Identity {
     pub uid: String,
+    pub verified_email: Option<String>,
     pub provider: &'static str,
     pub request_id: Uuid,
 }
@@ -30,7 +31,9 @@ impl FromRequestParts<AppState> for Identity {
             return Err(denied());
         }
         let request_id = parts.extensions.get::<RequestId>().expect("trace layer").0;
-        let (uid, provider) = if let Some(verifier) = parts.extensions.get::<Verifier>() {
+        let (uid, provider, verified_email) = if let Some(verifier) =
+            parts.extensions.get::<Verifier>()
+        {
             let start = std::time::Instant::now();
             let result = verifier.verify(token).await;
             tracing::info!(%request_id,elapsed_ms=start.elapsed().as_millis() as u64,accepted=result.is_ok(),"identity verification");
@@ -46,10 +49,11 @@ impl FromRequestParts<AppState> for Identity {
                 "fixture-b" => "owner-b",
                 _ => return Err(denied()),
             };
-            (name.to_owned(), "local")
+            (name.to_owned(), "local", None)
         };
         Ok(Self {
             uid,
+            verified_email,
             provider,
             request_id,
         })
@@ -75,4 +79,42 @@ impl FromRequestParts<AppState> for Context {
             business,
         })
     }
+}
+
+fn permits(role: &str, action: &str) -> bool {
+    static POLICY: std::sync::LazyLock<std::collections::HashMap<String, Vec<String>>> =
+        std::sync::LazyLock::new(|| {
+            serde_json::from_str(include_str!("../team/policy-v1.json"))
+                .expect("valid versioned role policy")
+        });
+    POLICY
+        .get(role)
+        .is_some_and(|actions| actions.iter().any(|a| a == action))
+}
+pub(crate) async fn allowed(
+    db: &mut sqlx::PgConnection,
+    identity: &Identity,
+    business: Uuid,
+    action: &str,
+) -> sqlx::Result<bool> {
+    let role = repository::active_role(db, identity, business).await?;
+    Ok(role.is_some_and(|r| (identity.provider != "local" || r == "owner") && permits(&r, action)))
+}
+#[test]
+fn limited_staff_permissions() {
+    for role in ["admin", "employee"] {
+        assert!(permits(role, "catalog.edit"));
+        for action in [
+            "catalog.price",
+            "payments.settings",
+            "staff.invite.admin",
+            "unknown",
+        ] {
+            assert!(!permits(role, action));
+        }
+    }
+    assert!(!permits("employee", "orders.draft"));
+    assert!(!permits("employee", "staff.invite.employee"));
+    assert!(permits("admin", "staff.invite.employee"));
+    assert!(!permits("unknown", "catalog.edit"));
 }

@@ -14,26 +14,25 @@ pub async fn set_context(
     Ok(())
 }
 
-pub async fn is_active_owner(
+pub(super) async fn active_role(
     db: &mut PgConnection,
     subject: &super::Identity,
     business: Uuid,
-) -> Result<bool, sqlx::Error> {
+) -> Result<Option<String>, sqlx::Error> {
     sqlx::query_scalar(
-        "SELECT EXISTS (
- SELECT FROM memberships m JOIN users u ON u.id=m.user_id
+        "SELECT m.role FROM memberships m JOIN users u ON u.id=m.user_id
  WHERE u.auth_provider=identity_provider() AND u.provider_subject=$1 AND m.business_id=$2
- AND m.status='active' AND m.role='owner')",
+ AND m.status='active'",
     )
     .bind(&subject.uid)
     .bind(business)
-    .fetch_one(db)
+    .fetch_optional(db)
     .await
 }
 
 pub async fn restricted(pool: &sqlx::PgPool) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar("SELECT NOT rolsuper AND NOT rolbypassrls
- AND NOT EXISTS (SELECT FROM pg_class WHERE relname IN ('users','memberships','products','businesses','audit_events','orders','order_items','outbox_events')
+ AND NOT EXISTS (SELECT FROM pg_class WHERE relname IN ('invitations','users','memberships','products','businesses','audit_events','orders','order_items','outbox_events')
  AND pg_has_role(current_user,relowner,'MEMBER'))
  FROM pg_roles WHERE rolname=current_user").fetch_one(pool).await
 }

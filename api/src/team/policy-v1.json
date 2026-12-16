@@ -1,0 +1,5 @@
+{
+  "owner": ["catalog.edit", "catalog.price", "orders.draft", "staff.invite.employee", "staff.invite.admin", "payments.settings"],
+  "admin": ["catalog.edit", "orders.draft", "staff.invite.employee"],
+  "employee": ["catalog.edit"]
+}

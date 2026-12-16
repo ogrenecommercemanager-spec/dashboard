@@ -21,7 +21,7 @@ pub async fn list(
     }
     let mut tx = pool.begin().await?;
     crate::tenancy::set_context(&mut tx, subject, business).await?;
-    if !crate::tenancy::is_active_owner(&mut tx, subject, business).await? {
+    if !crate::tenancy::allowed(&mut tx, subject, business, "catalog.edit").await? {
         tx.rollback().await?;
         return Err(Failure::Forbidden);
     }
@@ -98,7 +98,12 @@ pub async fn save(
     }
     let mut tx = pool.begin().await?;
     crate::tenancy::set_context(&mut tx, subject, business).await?;
-    if !crate::tenancy::is_active_owner(&mut tx, subject, business).await? {
+    if !crate::tenancy::allowed(&mut tx, subject, business, "catalog.edit").await? {
+        return Err(Failure::Forbidden);
+    }
+    if input.unit_price_minor.is_some()
+        && !crate::tenancy::allowed(&mut tx, subject, business, "catalog.price").await?
+    {
         return Err(Failure::Forbidden);
     }
     let product = repository::save(&mut tx, business, id, &input)

@@ -1,16 +1,17 @@
 import { DraftOrderForm } from "./DraftOrderForm";
 import { useEffect, useState, type FormEvent } from 'react';
-import { createProduct, listProductsPage, updateProduct, type Product } from './catalog.generated';
+import { staffPolicyV1, createProduct, listProductsPage, updateProduct, type Product } from './catalog.generated';
 
 const stores = [
   { label: 'Store A', token: 'fixture-a', id: '10000000-0000-4000-8000-000000000001' },
   { label: 'Store B', token: 'fixture-b', id: '10000000-0000-4000-8000-000000000002' },
 ];
-type Store = typeof stores[number];
+type Store = typeof stores[number] & {role?:string};
 
 export function Catalog({ active, principal }: {active?: Store; principal?: string}) {
   useEffect(() => { if (active) void load(active); }, [active]);
   const [store, setStore] = useState<Store>();
+  const permissions = staffPolicyV1[active ? active.role ?? '' : 'owner'] ?? [];
   const [products, setProducts] = useState<Product[]>([]);
   const [cursor, setCursor] = useState<string>();
   const [editing, setEditing] = useState<Product>();
@@ -111,7 +112,7 @@ export function Catalog({ active, principal }: {active?: Store; principal?: stri
           <label>Slug <input name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*"
             title="Use lowercase letters and numbers separated by single hyphens"
             defaultValue={editing?.slug} /></label>
-          {(!editing?.currency || editing.currency === 'USD') && <label>Price (USD)
+          {permissions.includes('catalog.price') && (!editing?.currency || editing.currency === 'USD') && <label>Price (USD)
             <input name="price" inputMode="decimal" placeholder="12.50" required={editing?.unit_price_minor != null}
               defaultValue={editing?.unit_price_minor == null ? '' : (editing.unit_price_minor / 100).toFixed(2)} />
             <small>Set a price to include this product in draft orders.</small>
@@ -122,7 +123,7 @@ export function Catalog({ active, principal }: {active?: Store; principal?: stri
           </div>
         </fieldset>
       </form>
-      <DraftOrderForm key={store.id} principal={principal} token={store.token} business={store.id} products={products.filter(p => p.unit_price_minor != null)} />
+      {permissions.includes('orders.draft') && <DraftOrderForm key={store.id} principal={principal} token={store.token} business={store.id} products={products.filter(p => p.unit_price_minor != null)} />}
     </>}
     {error && <p role="alert">{error}</p>}
     {(busy || notice) && <p role="status">{busy ? 'Working…' : notice}</p>}

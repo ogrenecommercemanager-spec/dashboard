@@ -12,3 +12,7 @@ body:has(.owner) {background:#f3f6f4}
 .owner fieldset {border:1px solid #dae3de;border-radius:10px;min-width:0}
 .owner [role=alert] {color:#952b1d}
 .owner button:disabled {opacity:.6}
+.owner>section,.owner>form {margin-bottom:20px}
+.owner .invite-row {display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;border-top:1px solid #dae3de;padding:12px 0;margin-top:10px}
+.owner .invite-result {background:#edf7ef;border-radius:10px;padding:16px;margin-top:16px}
+.owner .invite-result button {display:block;margin-top:12px}

@@ -20,9 +20,9 @@ pub async fn user(db: &mut PgConnection) -> sqlx::Result<Uuid> {
 }
 pub async fn list(db: &mut PgConnection, actor: Uuid) -> sqlx::Result<Vec<Business>> {
     sqlx::query_as(
-        "SELECT b.id,b.name FROM businesses b
+        "SELECT b.id,b.name,m.role FROM businesses b
         JOIN memberships m ON b.id=m.business_id
-        WHERE m.user_id=$1 AND m.role='owner' AND m.status='active' AND NOT b.local_demo
+        WHERE m.user_id=$1 AND m.role IN ('owner','employee','admin') AND m.status='active' AND NOT b.local_demo
         ORDER BY b.created_at,b.id",
     )
     .bind(actor)
@@ -57,7 +57,8 @@ pub async fn replay(
     key: Uuid,
 ) -> sqlx::Result<Option<Business>> {
     sqlx::query_as(
-        "SELECT id,name FROM businesses WHERE created_by=$1 AND creation_key=$2 AND NOT local_demo",
+        "SELECT b.id,b.name,m.role FROM businesses b JOIN memberships m ON m.business_id=b.id
+        WHERE b.created_by=$1 AND b.creation_key=$2 AND NOT b.local_demo AND m.user_id=$1 AND m.role='owner' AND m.status='active'",
     )
     .bind(actor)
     .bind(key)

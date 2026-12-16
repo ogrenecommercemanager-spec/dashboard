@@ -12,3 +12,6 @@ GRANT INSERT (business_id, actor_id, product_id, action, request_id) ON audit_ev
 GRANT SELECT, INSERT ON orders, order_items, outbox_events TO platform_runtime;
 GRANT INSERT (id,auth_provider,provider_subject) ON users TO platform_runtime;
 GRANT INSERT (id,user_id,business_id,role,status) ON memberships TO platform_runtime;
+GRANT SELECT, INSERT(id,business_id,invited_by,email,role,code_hash),
+ UPDATE(accepted_at,accepted_by) ON invitations TO platform_runtime;
+GRANT INSERT(invitation_id) ON audit_events TO platform_runtime;

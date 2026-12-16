@@ -1,5 +1,5 @@
-mod repository;
-mod service;
+pub(crate) mod repository;
+pub(crate) mod service;
 use crate::{error::rejection, state::AppState, tenancy::Identity};
 use axum::{
     extract::{rejection::JsonRejection, State},

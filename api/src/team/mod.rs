@@ -1,0 +1,73 @@
+mod repository;
+mod service;
+use crate::{
+    error::rejection,
+    state::AppState,
+    tenancy::{Context, Identity},
+};
+use axum::{
+    extract::{rejection::JsonRejection, State},
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    Json,
+};
+use service::Failure;
+use uuid::Uuid;
+
+fn fail(id: Uuid, f: Failure) -> Response {
+    match f {
+        Failure::Invalid => rejection(StatusCode::BAD_REQUEST, "INVALID_INPUT"),
+        Failure::Denied => rejection(StatusCode::FORBIDDEN, "FORBIDDEN"),
+        Failure::AlreadyMember => rejection(StatusCode::CONFLICT, "ALREADY_MEMBER"),
+        Failure::Database(sqlstate) => {
+            tracing::error!(request_id=%id,?sqlstate,"invitation transaction failed");
+            rejection(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR")
+        }
+    }
+}
+pub async fn list(State(s): State<AppState>, ctx: Context) -> Response {
+    match service::list(&s.pool, &ctx).await {
+        Ok(rows) => Json(rows).into_response(),
+        Err(e) => fail(ctx.request_id, e),
+    }
+}
+pub async fn invite(
+    State(s): State<AppState>,
+    ctx: Context,
+    body: Result<Json<service::Input>, JsonRejection>,
+) -> Response {
+    let Ok(Json(input)) = body else {
+        return fail(ctx.request_id, Failure::Invalid);
+    };
+    match service::invite(&s.pool, &ctx, input).await {
+        Ok(code) => (
+            StatusCode::CREATED,
+            [("cache-control", "no-store")],
+            Json(serde_json::json!({"code":code})),
+        )
+            .into_response(),
+        Err(e) => fail(ctx.request_id, e),
+    }
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Code {
+    code: Uuid,
+}
+pub async fn accept(
+    State(s): State<AppState>,
+    identity: Identity,
+    body: Result<Json<Code>, JsonRejection>,
+) -> Response {
+    let Ok(Json(input)) = body else {
+        return fail(identity.request_id, Failure::Invalid);
+    };
+    match service::accept(&s.pool, &identity, input.code).await {
+        Ok(id) => (
+            StatusCode::CREATED,
+            Json(serde_json::json!({"business_id":id})),
+        )
+            .into_response(),
+        Err(e) => fail(identity.request_id, e),
+    }
+}

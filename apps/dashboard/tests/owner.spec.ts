@@ -28,7 +28,7 @@ test('owner onboarding and account isolation', async ({ page }) => {
     }
     await submit.click();
     await expect(page.getByRole('heading', {name: name + ' catalog'})).toBeVisible();
-    await expect(page.getByRole('combobox')).toHaveCount(0);
+    await expect(page.getByRole('combobox',{name:'Business',exact:true})).toHaveCount(0);
     await page.getByLabel('Product name').fill(name + ' sample');
     await page.getByLabel('Price (USD)').fill('12.35');
     await page.getByLabel('Slug').fill('sample');

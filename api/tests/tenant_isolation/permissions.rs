@@ -23,6 +23,7 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
     let expected = [
         "audit_events",
         "businesses",
+        "invitations",
         "memberships",
         "order_items",
         "orders",
@@ -56,6 +57,10 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
         for (name, read, insert, update, reference) in columns {
             let column = name.as_str();
             let may_insert = match table.as_str() {
+                "invitations" => matches!(
+                    column,
+                    "id" | "business_id" | "invited_by" | "email" | "role" | "code_hash"
+                ),
                 "users" => matches!(column, "id" | "auth_provider" | "provider_subject"),
                 "memberships" => {
                     matches!(column, "id" | "user_id" | "business_id" | "role" | "status")
@@ -66,13 +71,20 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
                 ),
                 "audit_events" => matches!(
                     column,
-                    "business_id" | "actor_id" | "product_id" | "action" | "request_id"
+                    "business_id"
+                        | "actor_id"
+                        | "product_id"
+                        | "invitation_id"
+                        | "action"
+                        | "request_id"
                 ),
                 "businesses" | "orders" | "order_items" | "outbox_events" => true,
                 _ => false,
             };
-            let may_update = table == "products"
-                && matches!(column, "name" | "slug" | "unit_price_minor" | "currency");
+            let may_update = (table == "invitations"
+                && matches!(column, "accepted_at" | "accepted_by"))
+                || table == "products"
+                    && matches!(column, "name" | "slug" | "unit_price_minor" | "currency");
             assert_eq!(
                 (read, insert, update, reference),
                 (table != "audit_events", may_insert, may_update, false),
