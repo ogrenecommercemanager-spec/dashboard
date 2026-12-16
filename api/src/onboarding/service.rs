@@ -171,6 +171,11 @@ mod tests {
                 .unwrap(),
             0
         );
+        sqlx::query(include_str!("../../tests/transfer_fixture.sql"))
+            .bind(first.id)
+            .execute(&admin)
+            .await
+            .unwrap();
         sqlx::query("UPDATE memberships SET status='revoked' WHERE user_id=$1")
             .bind(actor)
             .execute(&admin)

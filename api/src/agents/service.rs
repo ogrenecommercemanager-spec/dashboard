@@ -273,8 +273,13 @@ mod tests {
             .await
             .unwrap();
         attempt().await.unwrap();
+        sqlx::query(include_str!("../../tests/transfer_fixture.sql"))
+            .bind(business)
+            .execute(&admin)
+            .await
+            .unwrap();
         for status in ["revoked", "active"] {
-            sqlx::query("UPDATE memberships SET status=$1 WHERE business_id=$2")
+            sqlx::query("UPDATE memberships SET status=$1 WHERE business_id=$2 AND user_id=(SELECT created_by FROM businesses WHERE id=$2)")
                 .bind(status)
                 .bind(business)
                 .execute(&admin)
