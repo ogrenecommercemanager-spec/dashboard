@@ -25,6 +25,8 @@ pub enum Failure {
     Missing,
     Denied,
     AlreadyMember,
+    Primary,
+    Closed,
     Database(Option<String>),
 }
 impl From<sqlx::Error> for Failure {
@@ -84,7 +86,7 @@ pub async fn invite(pool: &PgPool, ctx: &Context, input: Input) -> Result<Uuid, 
     {
         return Err(Failure::Invalid);
     }
-    let actor = user(&mut tx).await?;
+    let actor = user(&mut tx).await?.ok_or(Failure::Closed)?;
     let code = Uuid::new_v4();
     let id = repository::issue(&mut tx, ctx.business, actor, &email, &input.role, code).await?;
     repository::audit(
@@ -107,7 +109,8 @@ pub async fn accept(pool: &PgPool, identity: &Identity, code: Uuid) -> Result<Uu
         .ok_or(Failure::Denied)?;
     let mut tx = pool.begin().await?;
     tenancy::set_context(&mut tx, identity, Uuid::nil()).await?;
-    let actor = user(&mut tx).await?;
+    crate::onboarding::repository::lock_identity(&mut tx).await?;
+    let actor = user(&mut tx).await?.ok_or(Failure::Closed)?;
     let (id, business) = repository::consume(&mut tx, actor, email, code)
         .await?
         .ok_or(Failure::Denied)?;
@@ -158,7 +161,7 @@ pub async fn change(
         },
     )
     .await?;
-    let actor = user(&mut tx).await?;
+    let actor = user(&mut tx).await?.ok_or(Failure::Closed)?;
     repository::directory(&mut tx, ctx.business).await?;
     let mut target = repository::members(&mut tx, ctx.business, Some(id))
         .await?
@@ -196,6 +199,80 @@ pub async fn change(
     Ok(target)
 }
 
+#[derive(serde::Serialize, sqlx::FromRow)]
+pub struct Candidate {
+    id: Uuid,
+    label: String,
+    role: String,
+    designation: String,
+    relation: String,
+}
+pub async fn owners(pool: &PgPool, ctx: &Context) -> Result<Vec<Candidate>, Failure> {
+    let mut tx = authorized(pool, ctx, "ownership.manage").await?;
+    let rows = repository::owners(&mut tx, ctx.business).await?;
+    tx.commit().await?;
+    Ok(rows)
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Appointment {
+    membership_id: Uuid,
+    action: String,
+}
+pub async fn appoint(pool: &PgPool, ctx: &Context, input: Appointment) -> Result<(), Failure> {
+    let transfer = match input.action.as_str() {
+        "transfer" => true,
+        "add" => false,
+        _ => return Err(Failure::Invalid),
+    };
+    let mut tx = authorized(pool, ctx, "ownership.manage").await?;
+    let actor = user(&mut tx).await?.ok_or(Failure::Closed)?;
+    let rows = repository::owners(&mut tx, ctx.business).await?;
+    if !rows
+        .iter()
+        .any(|m| m.relation == "self" && m.designation == "primary")
+    {
+        return Err(Failure::Denied);
+    }
+    let target = rows
+        .iter()
+        .find(|m| m.id == input.membership_id && m.relation == "other")
+        .ok_or(Failure::Missing)?;
+    if !transfer && target.role != "admin" {
+        return Err(Failure::Invalid);
+    }
+    repository::appoint(
+        &mut tx,
+        ctx.business,
+        actor,
+        target.id,
+        transfer,
+        ctx.request_id,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+pub async fn close(pool: &PgPool, identity: &Identity) -> Result<(), Failure> {
+    let mut tx = pool.begin().await?;
+    tenancy::set_context(&mut tx, identity, Uuid::nil()).await?;
+    crate::onboarding::repository::lock_identity(&mut tx).await?;
+    let actor = user(&mut tx).await?.ok_or(Failure::Closed)?;
+    for b in repository::active_stores(&mut tx, actor).await? {
+        repository::lock_team(&mut tx, b).await?;
+        tenancy::set_context(&mut tx, identity, b).await?;
+        if let Some((id, primary)) = repository::departing(&mut tx, b, actor).await? {
+            if primary {
+                return Err(Failure::Primary);
+            }
+            repository::leave(&mut tx, b, actor, id, identity.request_id).await?;
+        }
+    }
+    repository::close(&mut tx, actor, identity.request_id).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -214,6 +291,86 @@ mod tests {
             email: format!("{name}@example.invalid"),
             role: "employee".into(),
         }
+    }
+    #[sqlx::test(migrations = "./migrations")]
+    async fn ownership_is_atomic_and_serialized(admin: PgPool) {
+        sqlx::raw_sql(include_str!("../../local/runtime.sql"))
+            .execute(&admin)
+            .await
+            .unwrap();
+        let options = admin
+            .connect_options()
+            .as_ref()
+            .clone()
+            .username("platform_runtime")
+            .password("local_runtime_only");
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(2)
+            .connect_with(options)
+            .await
+            .unwrap();
+        let owner = identity("creator");
+        let business = create(&pool, &owner, Uuid::new_v4(), "Studio")
+            .await
+            .unwrap()
+            .id;
+        let ctx = Context {
+            subject: owner,
+            business,
+            request_id: Uuid::new_v4(),
+        };
+
+        for name in ["one", "two"] {
+            let code = invite(
+                &pool,
+                &ctx,
+                Input {
+                    role: "admin".into(),
+                    ..employee(name)
+                },
+            )
+            .await
+            .unwrap();
+            accept(&pool, &identity(name), code).await.unwrap();
+        }
+        let staff = members(&pool, &ctx).await.unwrap();
+        let transfer = |index: usize| {
+            appoint(
+                &pool,
+                &ctx,
+                Appointment {
+                    membership_id: staff[index].id,
+                    action: "transfer".into(),
+                },
+            )
+        };
+        sqlx::query("REVOKE INSERT(membership_id) ON audit_events FROM platform_runtime")
+            .execute(&admin)
+            .await
+            .unwrap();
+        assert!(matches!(transfer(0).await, Err(Failure::Database(_))));
+        assert_eq!(members(&pool, &ctx).await.unwrap().len(), 2);
+        assert!(matches!(
+            close(&pool, &ctx.subject).await,
+            Err(Failure::Primary)
+        ));
+        sqlx::query("GRANT INSERT(membership_id) ON audit_events TO platform_runtime")
+            .execute(&admin)
+            .await
+            .unwrap();
+        let (left, right) = tokio::join!(transfer(0), transfer(1));
+        assert!(matches!(
+            (left, right),
+            (Ok(()), Err(Failure::Denied)) | (Err(Failure::Denied), Ok(()))
+        ));
+        assert_eq!(members(&pool, &ctx).await.unwrap().len(), 1);
+        close(&pool, &ctx.subject).await.unwrap();
+        assert!(matches!(
+            close(&pool, &ctx.subject).await,
+            Err(Failure::Closed)
+        ));
+        let counts:(i64,i64)=sqlx::query_as("SELECT count(*) FILTER(WHERE action='owner.transferred'),count(*) FILTER(WHERE action='account.closed') FROM audit_events WHERE business_id=$1").bind(business).fetch_one(&admin).await.unwrap();
+        assert_eq!(counts, (1, 1));
     }
     #[sqlx::test(migrations = "./migrations")]
     async fn revocation_is_atomic_and_clears_pooled_scope(admin: PgPool) {

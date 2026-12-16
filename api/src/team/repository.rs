@@ -149,3 +149,92 @@ pub async fn change(
     .await?;
     Ok(())
 }
+
+pub async fn owners(
+    db: &mut PgConnection,
+    b: Uuid,
+) -> sqlx::Result<Vec<super::service::Candidate>> {
+    directory(db, b).await?;
+    sqlx::query("SELECT set_config('app.owner_directory',$1,true)")
+        .bind(b.to_string())
+        .execute(&mut *db)
+        .await?;
+    sqlx::query_as(
+        "SELECT m.id,coalesce(i.email,'Founding owner') AS label,m.role,
+ CASE WHEN b.primary_owner_id=m.user_id THEN 'primary' ELSE 'member' END AS designation,
+ CASE WHEN u.id IS NULL THEN 'other' ELSE 'self' END AS relation
+ FROM memberships m JOIN businesses b ON b.id=m.business_id
+ LEFT JOIN users u ON u.id=m.user_id
+ LEFT JOIN invitations i ON i.business_id=m.business_id AND i.accepted_by=m.user_id
+ WHERE m.business_id=$1 AND m.role IN ('admin','owner') AND m.status='active' ORDER BY m.id",
+    )
+    .bind(b)
+    .fetch_all(db)
+    .await
+}
+async fn log_member(
+    db: &mut PgConnection,
+    b: Uuid,
+    actor: Uuid,
+    id: Uuid,
+    action: &str,
+    request: Uuid,
+) -> sqlx::Result<()> {
+    sqlx::query("INSERT INTO audit_events(actor_id,business_id,membership_id,action,request_id) VALUES($1,$2,$3,$4,$5)").bind(actor).bind(b).bind(id).bind(action).bind(request).execute(db).await?;
+    Ok(())
+}
+pub async fn appoint(
+    db: &mut PgConnection,
+    b: Uuid,
+    actor: Uuid,
+    id: Uuid,
+    transfer: bool,
+    request: Uuid,
+) -> sqlx::Result<()> {
+    sqlx::query("UPDATE memberships SET role='owner' WHERE business_id=$1 AND id=$2 AND role='admin' AND status='active'").bind(b).bind(id).execute(&mut *db).await?;
+    if transfer {
+        sqlx::query("UPDATE businesses SET primary_owner_id=(SELECT user_id FROM memberships WHERE business_id=$1 AND id=$2 AND status='active' AND role='owner') WHERE id=$1 AND primary_owner_id=$3 RETURNING id")
+ .bind(b).bind(id).bind(actor).fetch_one(&mut *db).await?;
+    }
+    log_member(
+        db,
+        b,
+        actor,
+        id,
+        if transfer {
+            "owner.transferred"
+        } else {
+            "owner.added"
+        },
+        request,
+    )
+    .await
+}
+pub async fn active_stores(db: &mut PgConnection, actor: Uuid) -> sqlx::Result<Vec<Uuid>> {
+    sqlx::query_scalar("SELECT business_id FROM memberships WHERE user_id=$1 AND status='active' ORDER BY business_id").bind(actor).fetch_all(db).await
+}
+pub async fn departing(
+    db: &mut PgConnection,
+    b: Uuid,
+    actor: Uuid,
+) -> sqlx::Result<Option<(Uuid, bool)>> {
+    sqlx::query_as("SELECT m.id,b.primary_owner_id=m.user_id FROM memberships m JOIN businesses b ON b.id=m.business_id WHERE m.business_id=$1 AND m.user_id=$2 AND m.status='active'").bind(b).bind(actor).fetch_optional(db).await
+}
+pub async fn leave(
+    db: &mut PgConnection,
+    b: Uuid,
+    actor: Uuid,
+    id: Uuid,
+    request: Uuid,
+) -> sqlx::Result<()> {
+    log_member(db, b, actor, id, "account.closed", request).await?;
+    sqlx::query("SELECT set_config('app.closing','yes',true)")
+        .execute(&mut *db)
+        .await?;
+    sqlx::query("UPDATE memberships SET status='revoked' WHERE business_id=$1 AND user_id=$2 AND id=$3 AND status='active' RETURNING id").bind(b).bind(actor).bind(id).fetch_one(db).await?;
+    Ok(())
+}
+pub async fn close(db: &mut PgConnection, actor: Uuid, request: Uuid) -> sqlx::Result<()> {
+    sqlx::query("UPDATE users SET closed_at=statement_timestamp(),closed_request_id=$2 WHERE id=$1 AND closed_at IS NULL AND NOT EXISTS(SELECT FROM memberships WHERE user_id=$1 AND status='active') RETURNING id").bind(actor).bind(request).fetch_one(db).await?;
+    Ok(())
+}

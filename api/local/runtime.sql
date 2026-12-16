@@ -23,3 +23,5 @@ GRANT SELECT, INSERT(id,business_id,product_id,membership_id,granted_by,token_ha
  UPDATE(revoked_at) ON delegated_agent_grants TO platform_runtime;
 GRANT SELECT, INSERT(id,business_id,actor_id,grant_id,product_id,request_id,action,description,slot)
  ON agent_events TO platform_runtime;
+GRANT UPDATE(primary_owner_id) ON businesses TO platform_runtime;
+GRANT UPDATE(closed_at,closed_request_id) ON users TO platform_runtime;

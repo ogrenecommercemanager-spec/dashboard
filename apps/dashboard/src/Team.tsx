@@ -1,3 +1,4 @@
+import { Ownership } from './Ownership';
 import { useState, useEffect, type FormEvent } from 'react';
 import { getAuth, applyActionCode, sendEmailVerification, type User } from 'firebase/auth';
 import {
@@ -169,6 +170,19 @@ export function Team({
           )}
         </div>
       ))}
+      {permissions.includes('ownership.manage') && (
+        <Ownership
+          token={token}
+          business={business}
+          refresh={refresh}
+          onDenied={onDenied}
+          onChange={(text) => {
+            setNotice(text);
+            setConfirm(undefined);
+            setRefresh((v) => v + 1);
+          }}
+        />
+      )}
       <h3>Invite staff</h3>
       <form onSubmit={invite}>
         <label>

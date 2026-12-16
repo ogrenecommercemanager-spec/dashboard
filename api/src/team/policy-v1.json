@@ -10,7 +10,8 @@
     "staff.change",
     "staff.remove.employee",
     "staff.remove.admin",
-    "agents.manage"
+    "agents.manage",
+    "ownership.manage"
   ],
   "admin": [
     "catalog.edit",

@@ -1,3 +1,4 @@
+import {AccountClosure} from './Ownership';
 import { useEffect, useState, useMemo, type FormEvent } from 'react';
 import { initializeApp } from 'firebase/app';
 import { initializeAuth, inMemoryPersistence, connectAuthEmulator, onIdTokenChanged,
@@ -68,6 +69,10 @@ function Workspace({ session }: {session: {user: User}}) {
   }, [account, selectedId]);
 
   function report(e: unknown) {
+    if ((e as {code?:string})?.code === 'ACCOUNT_CLOSED') {
+      setError('This platform account is closed. Sign out to use a different account.');
+      return;
+    }
     const ref = (e as {request_id?:string})?.request_id;
     setError('Could not confirm the result. Please retry.' + (ref ? ' Request ID ' + ref : ''));
   }
@@ -137,5 +142,6 @@ function Workspace({ session }: {session: {user: User}}) {
         <button disabled={busy}>{busy ? 'Creating…' : 'Create business'}</button>
       </form>}
     {account && <Join key={active?.id} user={user} onJoined={id=>{setSelectedId(id);setError('');setAccount(undefined);setRetry(v=>v+1);}}/>}
+    {account && <AccountClosure id={account.id} token={account.token} email={user.email}/>}
   </>;
 }

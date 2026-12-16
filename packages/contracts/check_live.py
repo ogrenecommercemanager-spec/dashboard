@@ -249,6 +249,67 @@ def team(port, accounts, product):
     assert check(port,"GET", members,200,**scope)[0] == []
 
 
+def ownership(port):
+    me, stores = OWNER
+    path = "/v1/ownership"
+    _, _, founder = staff_account()
+    email, _, admin = staff_account()
+    _, _, outsider = staff_account()
+    def create(name):
+        return check(port, "POST", stores, 201, dict(name=name), firebase=founder,
+                     business=None, key=str(uuid4()))[0]["id"]
+    first, second = create("First"), create("Second")
+    account = dict(firebase=founder, business=None)
+    check(port, "DELETE", me, 401, token=None)
+    check(port, "DELETE", me, 409, **account)
+    for method in ("GET", "POST"):
+        check(port, method, path, 401, token=None)
+        check(port, method, path, 400, firebase=founder, business=None)
+    for store in (first, second):
+        scope = dict(firebase=founder, business=store)
+        member = dict(firebase=admin, business=store)
+        code = check(port, "POST", TEAM[0], 201, dict(email=email, role="admin"), **scope)[0]
+        check(port, "POST", TEAM[1], 201, code, firebase=admin, business=None)
+        rows = check(port, "GET", path, 200, **scope)[0]
+        target = next(m["id"] for m in rows if m["role"] == "admin")
+        add = dict(membership_id=target, action="add")
+        transfer = dict(add, action="transfer")
+        for caller in (member, dict(firebase=outsider, business=store)):
+            check(port, "GET", path, 403, **caller)
+            check(port, "POST", path, 403, transfer, **caller)
+        check(port, "POST", path, 400, dict(add, action="impersonate"), **scope)
+        check(port, "POST", path, 404, dict(add, membership_id=str(uuid4())), **scope)
+        if store == first:
+            item = check(port, "POST", PRODUCTS, 201, dict(name="History", slug="history", unit_price_minor=700), **scope)[0]
+            check(port, "POST", ORDERS, 201, dict(items=[dict(product_id=item["id"], quantity=1)]),
+                  key=str(uuid4()), **scope)
+            grant = check(port, "POST", AGENT[0], 201, dict(product_id=item["id"]), **scope)[0]
+            check(port, "POST", path, 200, add, **scope)
+            check(port, "POST", path, 403, transfer, **member)
+            check(port, "POST", path, 400, add, **scope)
+            check(port, "POST", TEAM[0], 201, dict(email=uuid4().hex+"@example.invalid", role="employee"), **scope)
+        check(port, "POST", path, 200, transfer, **scope)
+        check(port, "POST", path, 403, transfer, **scope)
+        assert any(m["relation"] == "self" and m["designation"] == "primary"
+                   for m in check(port, "GET", path, 200, **member)[0])
+        if store == first:
+            check(port, "DELETE", me, 409, **account)
+            check(port, "GET", PRODUCTS, 200, **scope)
+    check(port, "DELETE", me, 200, **account)
+    check(port, "DELETE", me, 403, **account)
+    check(port, "GET", me, 403, **account)
+    check(port, "GET", stores, 403, **account)
+    check(port, "POST", stores, 403, dict(name="Closed"), key=str(uuid4()), **account)
+    for store in (first, second):
+        check(port, "GET", PRODUCTS, 403, firebase=founder, business=store)
+        check(port, "GET", PRODUCTS, 200, firebase=admin, business=store)
+    check(port, "POST", AGENT[3], 403, dict(product_id=item["id"], description="Revoked"),
+          business=first, firebase=grant["token"])
+    history = check(port, "GET", TEAM[0], 200, firebase=admin, business=first)[0]
+    assert any(row["status"] == "cancelled" for row in history)
+    check(port, "POST", "/v1/impersonate", 404, {}, firebase=admin, business=first)
+
+
 def owners(port):
     from base64 import urlsafe_b64decode, urlsafe_b64encode
     validate(SPEC)
@@ -304,7 +365,8 @@ def owners(port):
     order = check(port, "POST", ORDERS, 201, draft, key=str(uuid4()), **scope)[0]
     assert order["items"][0]["unit_price_minor"] == 1299
     team(port, accounts, saved)
-    expected = {(p, m, status) for p in OWNER + TEAM + MEMBERS + AGENT for m, op in SPEC["paths"][p].items()
+    ownership(port)
+    expected = {(p, m, status) for p in OWNER + TEAM + MEMBERS + AGENT + ("/v1/ownership",) for m, op in SPEC["paths"][p].items()
                 for status in op["responses"] if not status.startswith("5")}
     assert expected <= covered, expected - covered
     print(f"Verified {len(seen)} owner-mode responses including foreign reads and writes")
@@ -364,7 +426,7 @@ def run(port):
     check(port, "POST", ORDERS, 201, draft, key=key)
     draft["items"][0]["quantity"] = 2
     check(port, "POST", ORDERS, 409, draft, key=key)
-    expected = {(path, method, status) for path, ops in SPEC["paths"].items() if path not in OWNER + TEAM + MEMBERS + AGENT
+    expected = {(path, method, status) for path, ops in SPEC["paths"].items() if path not in OWNER + TEAM + MEMBERS + AGENT + ("/v1/ownership",)
                 for method, op in ops.items() for status in op["responses"] if status != "500"}
     assert expected <= covered, expected - covered
     print(f"Verified {len(seen)} responses and {len(covered)} documented operation/status pairs")

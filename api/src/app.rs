@@ -51,7 +51,14 @@ fn configure(state: AppState, verifier: Option<crate::firebase::Verifier>) -> Ro
                 "/v1/memberships/{id}",
                 axum::routing::patch(crate::team::change).delete(crate::team::remove),
             )
-            .route("/v1/me", get(crate::onboarding::me))
+            .route(
+                "/v1/ownership",
+                get(crate::team::owners).post(crate::team::appoint),
+            )
+            .route(
+                "/v1/me",
+                get(crate::onboarding::me).delete(crate::team::close),
+            )
             .route(
                 "/v1/businesses",
                 get(crate::onboarding::list).post(crate::onboarding::create),

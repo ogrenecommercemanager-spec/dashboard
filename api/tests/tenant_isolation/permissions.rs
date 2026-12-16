@@ -105,7 +105,10 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
                 "businesses" | "orders" | "order_items" | "outbox_events" => true,
                 _ => false,
             };
-            let may_update = (table == "agent_controls" && column == "mode")
+            let may_update = (table == "users"
+                && matches!(column, "closed_at" | "closed_request_id"))
+                || (table == "businesses" && column == "primary_owner_id")
+                || (table == "agent_controls" && column == "mode")
                 || (table == "delegated_agent_grants" && column == "revoked_at")
                 || (table == "memberships" && matches!(column, "role" | "status"))
                 || (table == "invitations"

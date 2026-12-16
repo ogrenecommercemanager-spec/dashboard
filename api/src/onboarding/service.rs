@@ -13,6 +13,7 @@ pub struct Business {
 pub enum Failure {
     Invalid,
     Conflict,
+    Closed,
     Database(Option<String>),
 }
 impl From<sqlx::Error> for Failure {
@@ -31,7 +32,8 @@ async fn begin(
 ) -> Result<(Transaction<'static, Postgres>, Uuid), Failure> {
     let mut tx = pool.begin().await?;
     tenancy::set_context(&mut tx, identity, id).await?;
-    let actor = repository::user(&mut tx).await?;
+    repository::lock_identity(&mut tx).await?;
+    let actor = repository::user(&mut tx).await?.ok_or(Failure::Closed)?;
     Ok((tx, actor))
 }
 pub async fn me(pool: &PgPool, identity: &Identity) -> Result<Uuid, Failure> {

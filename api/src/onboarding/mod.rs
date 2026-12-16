@@ -11,6 +11,7 @@ use service::Failure;
 
 fn failure(identity: &Identity, e: Failure) -> Response {
     match e {
+        Failure::Closed => rejection(StatusCode::FORBIDDEN, "ACCOUNT_CLOSED"),
         Failure::Invalid => rejection(StatusCode::BAD_REQUEST, "INVALID_INPUT"),
         Failure::Conflict => rejection(StatusCode::CONFLICT, "IDEMPOTENCY_CONFLICT"),
         Failure::Database(sqlstate) => {

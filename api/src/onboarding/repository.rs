@@ -2,7 +2,11 @@ use super::service::Business;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-pub async fn user(db: &mut PgConnection) -> sqlx::Result<Uuid> {
+pub async fn lock_identity(db: &mut PgConnection) -> sqlx::Result<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended(identity_provider()||current_setting('app.subject'),36))").execute(db).await?;
+    Ok(())
+}
+pub async fn user(db: &mut PgConnection) -> sqlx::Result<Option<Uuid>> {
     sqlx::query(
         "INSERT INTO users(id,auth_provider,provider_subject)
         VALUES(gen_random_uuid(),identity_provider(),current_setting('app.subject'))
@@ -10,13 +14,14 @@ pub async fn user(db: &mut PgConnection) -> sqlx::Result<Uuid> {
     )
     .execute(&mut *db)
     .await?;
-    sqlx::query_scalar(
-        "SELECT id FROM users
+    let (id, closed): (Uuid, bool) = sqlx::query_as(
+        "SELECT id,closed_at IS NOT NULL FROM users
         WHERE auth_provider=identity_provider()
         AND provider_subject=current_setting('app.subject')",
     )
     .fetch_one(db)
-    .await
+    .await?;
+    Ok((!closed).then_some(id))
 }
 pub async fn list(db: &mut PgConnection, actor: Uuid) -> sqlx::Result<Vec<Business>> {
     sqlx::query_as(
