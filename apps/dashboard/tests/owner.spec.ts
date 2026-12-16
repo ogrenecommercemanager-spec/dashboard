@@ -3,6 +3,11 @@ import { test, expect } from '@playwright/test';
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test('owner onboarding and account isolation', async ({ page }) => {
   test.skip(process.env.OWNER_TEST !== '1', 'requires isolated Auth emulator');
+  const duplicateKeys: string[] = [];
+  page.on('console', msg => {
+    if (/same key/i.test(msg.text())) duplicateKeys.push(msg.type());
+  });
+  await page.setViewportSize({width: 390, height: 844});
   const password = crypto.randomUUID();
   const first = crypto.randomUUID() + '@example.invalid';
   async function enter(email: string, action: string) {
@@ -30,13 +35,38 @@ test('owner onboarding and account isolation', async ({ page }) => {
     await expect(page.getByRole('heading', {name: name + ' catalog'})).toBeVisible();
     await expect(page.getByRole('combobox',{name:'Business',exact:true})).toHaveCount(0);
     await page.getByLabel('Product name').fill(name + ' sample');
-    await page.getByLabel('Price (USD)').fill('12.35');
+    const price = page.getByLabel('Price (USD)');
+    await expect(price).toHaveAttribute('inputmode', 'numeric');
+    await price.focus();
+    for (const [digit, amount] of [['1','0.01'],['2','0.12'],['3','1.23'],['5','12.35']]) {
+      await price.press(digit);
+      await expect(price).toHaveValue(amount);
+    }
+    await price.press('Backspace');
+    await expect(price).toHaveValue('1.23');
+    await price.press('5');
     await page.getByLabel('Slug').fill('sample');
     await page.getByRole('button', {name:'Create product'}).click();
     await expect(page.getByText('Product created.')).toBeVisible();
+    await expect(price).toHaveValue('');
+    await page.getByRole('button', {name:name + ' sample', exact:true}).click();
+    await expect(price).toHaveValue('12.35');
+    await price.selectText();
+    await price.pressSequentially('99');
+    await expect(price).toHaveValue('0.99');
+    await page.getByRole('button', {name:'Cancel'}).click();
     await page.getByLabel('Quantity').fill('2');
     await page.getByRole('button', {name:'Create draft order'}).click();
     await expect(page.getByText('2 × ' + name + ' sample at USD 12.35 each')).toBeVisible();
+    if (email === first) {
+      await page.getByRole('button', {name:'Verify test email'}).click();
+      await expect(page.getByRole('button', {name:'Join business'})).toBeEnabled();
+      await page.getByRole('button', {name:'Refresh invitations'}).click();
+      await expect(page.getByRole('heading', {name:'Products',exact:true})).toHaveCount(1);
+      await expect(page.getByLabel('Product name')).toHaveCount(1);
+      await expect(page.getByText('Draft saved')).toBeVisible();
+      expect(duplicateKeys).toEqual([]);
+    }
     await page.getByRole('button', {name:'Sign out'}).click();
     await expect(page.getByText(name + ' sample', {exact:true})).toHaveCount(0);
   }

@@ -1,3 +1,4 @@
+import { PriceInput } from './PriceInput';
 import { DraftOrderForm } from "./DraftOrderForm";
 import { useEffect, useState, type FormEvent } from 'react';
 import { staffPolicyV1, createProduct, listProductsPage, updateProduct, type Product } from './catalog.generated';
@@ -9,8 +10,13 @@ const stores = [
 type Store = typeof stores[number] & {role?:string};
 
 export function Catalog({ active, principal }: {active?: Store; principal?: string}) {
-  useEffect(() => { if (active) void load(active); }, [active]);
-  const [store, setStore] = useState<Store>();
+  // The workspace keys the catalog by business. A refreshed token for the
+  // same store must not discard a draft confirmation or an in-progress edit.
+  const [loaded, setStore] = useState<Store>();
+  const store = loaded && (active ?? loaded);
+  useEffect(() => {
+    if (active && !loaded) void load(active);
+  }, [active, loaded]);
   const permissions = staffPolicyV1[active ? active.role ?? '' : 'owner'] ?? [];
   const [products, setProducts] = useState<Product[]>([]);
   const [cursor, setCursor] = useState<string>();
@@ -112,11 +118,8 @@ export function Catalog({ active, principal }: {active?: Store; principal?: stri
           <label>Slug <input name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*"
             title="Use lowercase letters and numbers separated by single hyphens"
             defaultValue={editing?.slug} /></label>
-          {permissions.includes('catalog.price') && (!editing?.currency || editing.currency === 'USD') && <label>Price (USD)
-            <input name="price" inputMode="decimal" placeholder="12.50" required={editing?.unit_price_minor != null}
-              defaultValue={editing?.unit_price_minor == null ? '' : (editing.unit_price_minor / 100).toFixed(2)} />
-            <small>Set a price to include this product in draft orders.</small>
-          </label>}
+          {permissions.includes('catalog.price') && (!editing?.currency || editing.currency === 'USD') &&
+            <PriceInput cents={editing?.unit_price_minor} />}
           <div>
             <button type="submit">{editing ? 'Save changes' : 'Create product'}</button>
             {editing && <button type="button" onClick={() => select()}>Cancel</button>}

@@ -37,11 +37,11 @@ export function Owner() {
     } finally { setBusy(false); }
   }
 
-  return <main className="owner">
+  return <main className="owner" key={user?.uid ?? "signed-out"}>
     <header><strong>OEM</strong><small>Local test workspace</small>
       {user && <button onClick={() => signOut(auth)}>Sign out</button>}
     </header>
-    {identity ? <Workspace key={identity.user.uid} session={identity} /> :
+    {identity ? <Workspace session={identity} /> :
       <form onSubmit={enter}>
         <h1>Workspace sign-in</h1>
         <p>Use a disposable email and password for this local demo.</p>
@@ -116,9 +116,9 @@ function Workspace({ session }: {session: {user: User}}) {
           {account.stores.map(store => <option key={store.id} value={store.id}>{store.name}</option>)}
         </select></label>}
         <p>{user.email} · {active.role}</p>
-        <Catalog key={active.id} active={active} principal={account.id} />
+        <Catalog key={`catalog-${active.id}`} active={active} principal={account.id} />
         {staffPolicyV1[active.role]?.includes('staff.invite.employee') &&
-          <Team key={active.id} token={active.token} business={active.id} role={active.role}/>}
+          <Team key={`team-${active.id}`} token={active.token} business={active.id} role={active.role}/>}
       </> : <form onSubmit={create}>
         <h1>Create your business</h1>
         <label>Business name<input name="name" required maxLength={100} /></label>
