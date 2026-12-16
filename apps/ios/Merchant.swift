@@ -1,0 +1,244 @@
+import SwiftUI
+
+let api = URL(string: "http://127.0.0.1:18031")!
+private struct Login: Decodable { let idToken: String }
+private enum LoginFailure: Error { case rejected }
+
+@MainActor @Observable
+final class CatalogSession {
+  var email = ""
+  var password = ""
+  var message = ""
+  var reference = ""
+  var token = ""
+  var stores: [Business] = []
+  var store: Business?
+  var products: [Product] = []
+  var product: Product?
+  var name = ""
+  var cents = ""
+  var busy = false
+  var rights: [String] { staffPolicyV1[store?.role ?? ""] ?? [] }
+  var canPrice: Bool { rights.contains("catalog.price") }
+  var valid: Bool {
+    !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      && (cents.isEmpty || Int32(cents) != nil)
+  }
+  func reset() {
+    token = ""
+    password = ""
+    stores = []
+    closeStore()
+    message = ""
+    reference = ""
+  }
+  func closeStore() {
+    store = nil
+    products = []
+    edit(nil)
+  }
+  func edit(_ item: Product?) {
+    product = item
+    name = item?.name ?? ""
+    cents = item?.unit_price_minor.map(String.init) ?? ""
+    message = ""
+    reference = ""
+  }
+  func perform(_ operation: () async throws -> Void) async {
+    guard !busy else { return }
+    busy = true
+    message = ""
+    reference = ""
+    defer { busy = false }
+    do { try await operation() } catch let error as APIError {
+      switch error.code {
+      case "UNAUTHORIZED":
+        reset()
+        message = "Session expired. Sign in again."
+      case "FORBIDDEN":
+        closeStore()
+        stores = []
+        message = "Access changed. Refresh your businesses."
+      default: message = error.message
+      }
+      reference = error.request_id
+    } catch is LoginFailure { message = "Check your local email and password." } catch {
+      message =
+        "Could not reach the local service. Check your connection and refresh before retrying."
+    }
+  }
+  func signIn() async throws {
+    var req = URLRequest(
+      url: URL(
+        string:
+          "http://127.0.0.1:19099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-only"
+      )!)
+    req.httpMethod = "POST"
+    req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    req.httpBody = try JSONSerialization.data(withJSONObject: [
+      "email": email.trimmingCharacters(in: .whitespacesAndNewlines), "password": password,
+      "returnSecureToken": true,
+    ])
+    password = ""
+    let (data, response) = try await URLSession.shared.data(for: req)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw LoginFailure.rejected }
+    token = try JSONDecoder().decode(Login.self, from: data).idToken
+    try await refresh()
+  }
+  func refresh() async throws {
+    closeStore()
+    stores = []
+    stores = try await listBusinesses(baseURL: api, token: token)
+  }
+  func open(_ business: Business) async throws {
+    closeStore()
+    guard let id = UUID(uuidString: business.id) else { throw URLError(.cannotParseResponse) }
+    products = try await listProducts(baseURL: api, token: token, business: id)
+    store = business
+  }
+  func save() async throws {
+    guard valid, rights.contains("catalog.edit"), let store, let product,
+      let business = UUID(uuidString: store.id), let id = UUID(uuidString: product.id)
+    else { return }
+    let price = Int32(cents)
+    let input = ProductChanges(
+      name: name.trimmingCharacters(in: .whitespacesAndNewlines), slug: nil,
+      unit_price_minor: canPrice && price != product.unit_price_minor ? price : nil)
+    let result = try await updateProduct(
+      baseURL: api, token: token, business: business, id: id, input: input)
+    products = products.map { $0.id == result.id ? result : $0 }
+    edit(result)
+    message = "Product updated."
+  }
+}
+
+@main struct Merchant: App {
+  @State private var session = CatalogSession()
+  var body: some Scene {
+    WindowGroup {
+      CatalogScreen(session: session)
+        #if PARITY
+          .task { await parity(session) }
+        #endif
+    }
+  }
+}
+struct CatalogScreen: View {
+  @Environment(\.colorScheme) private var scheme
+  @Bindable var session: CatalogSession
+  func submit(_ label: String, _ action: @escaping () async throws -> Void) -> some View {
+    Button(label) { Task { await session.perform(action) } }.buttonStyle(.borderedProminent)
+  }
+  var body: some View {
+    NavigationStack {
+      Form {
+        if session.token.isEmpty {
+          Section("Local dashboard account") {
+            TextField("Email", text: $session.email).keyboardType(.emailAddress)
+              .textInputAutocapitalization(.never).autocorrectionDisabled()
+            SecureField("Password", text: $session.password)
+            submit("Sign in", session.signIn).disabled(
+              session.email.isEmpty || session.password.isEmpty)
+          }
+          Text("Use a test account created on this Mac.").foregroundStyle(.secondary)
+        } else if let store = session.store {
+          Section {
+            Label(store.name, systemImage: "storefront").font(.headline)
+            LabeledContent("Access", value: store.role.capitalized)
+            Button("Switch business") { session.closeStore() }
+          }
+          if let product = session.product {
+            Section("Product details") {
+              LabeledContent("Name") {
+                TextField("Product name", text: $session.name).multilineTextAlignment(.trailing)
+              }
+              if session.canPrice {
+                HStack {
+                  Text("Price (USD)")
+                  TextField(
+                    "0.00",
+                    text: Binding(
+                      get: {
+                        session.cents.isEmpty
+                          ? "" : String(format: "%.2f", (Double(session.cents) ?? 0) / 100)
+                      },
+                      set: { value in
+                        let digits = value.filter { $0.isASCII && $0.isNumber }
+                        if digits.isEmpty {
+                          session.cents = ""
+                        } else if let n = Int32(digits) {
+                          session.cents = String(n)
+                        }
+                      })
+                  ).keyboardType(.numberPad).monospacedDigit()
+                }
+              } else if let price = product.unit_price_minor {
+                LabeledContent("Price", value: String(format: "$%.2f", Double(price) / 100))
+              }
+              submit("Save changes", session.save).disabled(
+                !session.valid || !session.rights.contains("catalog.edit")
+                  || (product.unit_price_minor != nil && session.cents.isEmpty))
+              Button("Back to products") { session.edit(nil) }
+            }
+          } else {
+            Section("Products") {
+              if session.products.isEmpty { Text("Create your first product on the dashboard.") }
+              ForEach(session.products, id: \.id) { item in
+                Button {
+                  session.edit(item)
+                } label: {
+                  HStack {
+                    Text(item.name)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                  }
+                }
+              }
+              submit("Refresh catalog") { try await session.open(store) }
+            }
+          }
+        } else {
+          Section("Choose a business") {
+            if session.stores.isEmpty && session.message.isEmpty {
+              Text("Create or join a business on the dashboard.")
+            }
+            ForEach(session.stores, id: \.id) { business in
+              submit(business.name + " · " + business.role.capitalized) {
+                try await session.open(business)
+              }
+            }
+            submit("Refresh businesses", session.refresh)
+          }
+        }
+        if session.busy { ProgressView() }
+        if !session.message.isEmpty {
+          Section {
+            Label(
+              session.message,
+              systemImage: session.message == "Product updated."
+                ? "checkmark.circle.fill" : "info.circle")
+            if !session.reference.isEmpty {
+              Text("Request " + session.reference).font(.caption).textSelection(.enabled)
+            }
+          }
+        }
+      }
+      .scrollDismissesKeyboard(.immediately)
+      .navigationTitle(
+        session.token.isEmpty
+          ? "OEM Catalog"
+          : session.store == nil
+            ? "Businesses" : session.product == nil ? "Catalog" : "Edit product"
+      )
+      .toolbar {
+        if !session.token.isEmpty {
+          Button("Sign out") {
+            session.reset()
+            session.email = ""
+          }
+        }
+      }
+      .disabled(session.busy)
+    }.tint(scheme == .dark ? .mint : Color(red: 0.01, green: 0.38, blue: 0.36))
+  }
+}

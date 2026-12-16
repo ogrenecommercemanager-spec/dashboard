@@ -81,7 +81,7 @@ TEAM = ("/v1/invitations", "/v1/invitations/accept")
 OWNER = ("/v1/me", "/v1/businesses")
 
 
-def staff_account():
+def staff_account(*, password=None):
     """Return a signed-in test account and its verified session, using only demo Auth."""
     def call(action, data):
         conn = HTTPConnection("127.0.0.1", 19099, timeout=5)
@@ -94,7 +94,7 @@ def staff_account():
         return body
 
     email = uuid4().hex + "@example.invalid"
-    credentials = dict(email=email, password=uuid4().hex, returnSecureToken=True)
+    credentials = dict(email=email, password=password or uuid4().hex, returnSecureToken=True)
     original = call("signUp", credentials)["idToken"]
     call("sendOobCode", dict(requestType="VERIFY_EMAIL", idToken=original))
     conn = HTTPConnection("127.0.0.1", 19099, timeout=5)
