@@ -11,7 +11,7 @@ pub struct Page {
 
 pub async fn list(
     pool: &PgPool,
-    subject: &str,
+    subject: &crate::tenancy::Identity,
     business: Uuid,
     page: Page,
 ) -> Result<(Vec<Product>, Option<Uuid>), Failure> {
@@ -19,9 +19,9 @@ pub async fn list(
     if !(1..=100).contains(&limit) {
         return Err(Failure::Invalid);
     }
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::telemetry::begin(pool).await?;
     crate::tenancy::set_context(&mut tx, subject, business).await?;
-    if !crate::tenancy::is_active_owner(&mut tx, subject, business).await? {
+    if !crate::tenancy::allowed(&mut tx, subject, business, "catalog.edit").await? {
         tx.rollback().await?;
         return Err(Failure::Forbidden);
     }
@@ -44,8 +44,13 @@ pub struct Changes {
     pub name: Option<String>,
     #[serde(default, deserialize_with = "present")]
     pub slug: Option<String>,
+    #[serde(default, deserialize_with = "price")]
+    pub unit_price_minor: Option<i32>,
 }
 
+fn price<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<i32>, D::Error> {
+    <i32 as serde::Deserialize>::deserialize(d).map(Some)
+}
 // A missing PATCH field is unchanged. Explicit null is invalid.
 fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
     <String as serde::Deserialize>::deserialize(d).map(Some)
@@ -66,14 +71,15 @@ impl From<sqlx::Error> for Failure {
 
 pub async fn save(
     pool: &PgPool,
-    subject: &str,
+    subject: &crate::tenancy::Identity,
     business: Uuid,
     id: Option<Uuid>,
     mut input: Changes,
     request_id: Uuid,
 ) -> Result<Product, Failure> {
     input.name = input.name.map(|s| s.trim().to_owned());
-    if (input.name.is_none() && input.slug.is_none())
+    if input.unit_price_minor.is_some_and(|v| v < 0)
+        || (input.name.is_none() && input.slug.is_none() && input.unit_price_minor.is_none())
         || (id.is_none() && (input.name.is_none() || input.slug.is_none()))
         || input
             .name
@@ -90,9 +96,14 @@ pub async fn save(
     {
         return Err(Failure::Invalid);
     }
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::telemetry::begin(pool).await?;
     crate::tenancy::set_context(&mut tx, subject, business).await?;
-    if !crate::tenancy::is_active_owner(&mut tx, subject, business).await? {
+    if !crate::tenancy::allowed(&mut tx, subject, business, "catalog.edit").await? {
+        return Err(Failure::Forbidden);
+    }
+    if input.unit_price_minor.is_some()
+        && !crate::tenancy::allowed(&mut tx, subject, business, "catalog.price").await?
+    {
         return Err(Failure::Forbidden);
     }
     let product = repository::save(&mut tx, business, id, &input)
@@ -114,5 +125,6 @@ pub async fn save(
     };
     repository::audit(&mut tx, business, product.id, action, request_id).await?;
     tx.commit().await?;
+    crate::telemetry::target(product.id);
     Ok(product)
 }

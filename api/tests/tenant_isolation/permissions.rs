@@ -21,8 +21,12 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
     .unwrap();
     // A new table requires an explicit decision about its access and tests.
     let expected = [
+        "agent_controls",
+        "agent_events",
         "audit_events",
         "businesses",
+        "delegated_agent_grants",
+        "invitations",
         "memberships",
         "order_items",
         "orders",
@@ -56,15 +60,61 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
         for (name, read, insert, update, reference) in columns {
             let column = name.as_str();
             let may_insert = match table.as_str() {
-                "products" => matches!(column, "id" | "business_id" | "name" | "slug"),
+                "agent_controls" => true,
+                "agent_events" => matches!(
+                    column,
+                    "id" | "business_id"
+                        | "actor_id"
+                        | "grant_id"
+                        | "product_id"
+                        | "request_id"
+                        | "action"
+                        | "description"
+                        | "slot"
+                ),
+                "delegated_agent_grants" => matches!(
+                    column,
+                    "id" | "business_id"
+                        | "product_id"
+                        | "membership_id"
+                        | "granted_by"
+                        | "token_hash"
+                ),
+                "invitations" => matches!(
+                    column,
+                    "id" | "business_id" | "invited_by" | "email" | "role" | "code_hash"
+                ),
+                "users" => matches!(column, "id" | "auth_provider" | "provider_subject"),
+                "memberships" => {
+                    matches!(column, "id" | "user_id" | "business_id" | "role" | "status")
+                }
+                "products" => matches!(
+                    column,
+                    "id" | "business_id" | "name" | "slug" | "unit_price_minor" | "currency"
+                ),
                 "audit_events" => matches!(
                     column,
-                    "business_id" | "actor_id" | "product_id" | "action" | "request_id"
+                    "business_id"
+                        | "actor_id"
+                        | "product_id"
+                        | "invitation_id"
+                        | "membership_id"
+                        | "action"
+                        | "request_id"
                 ),
                 "businesses" | "orders" | "order_items" | "outbox_events" => true,
                 _ => false,
             };
-            let may_update = table == "products" && matches!(column, "name" | "slug");
+            let may_update = (table == "users"
+                && matches!(column, "closed_at" | "closed_request_id"))
+                || (table == "businesses" && column == "primary_owner_id")
+                || (table == "agent_controls" && column == "mode")
+                || (table == "delegated_agent_grants" && column == "revoked_at")
+                || (table == "memberships" && matches!(column, "role" | "status"))
+                || (table == "invitations"
+                    && matches!(column, "accepted_at" | "accepted_by" | "cancelled_at"))
+                || table == "products"
+                    && matches!(column, "name" | "slug" | "unit_price_minor" | "currency");
             assert_eq!(
                 (read, insert, update, reference),
                 (table != "audit_events", may_insert, may_update, false),
@@ -247,7 +297,15 @@ async fn identity_audit_and_order_boundaries(admin: PgPool) {
             "42501",
         )
         .await;
-        denied(&mut tx, "UPDATE memberships SET role='owner'", &[], "42501").await;
+        // The login now has column grants. Outside manager scope RLS must hide every update target.
+        assert_eq!(
+            sqlx::query("UPDATE memberships SET role='owner'")
+                .execute(&mut *tx)
+                .await
+                .unwrap()
+                .rows_affected(),
+            0
+        );
         denied(&mut tx, "SELECT * FROM audit_events", &[], "42501").await;
         denied(
             &mut tx,
@@ -321,4 +379,100 @@ async fn identity_audit_and_order_boundaries(admin: PgPool) {
         .fetch_one(&admin).await.unwrap();
     assert_eq!(totals, (2, 4, 2, 2));
     pool.close().await;
+}
+
+// A dashboard user who owns one store and works for another must not inherit
+// the other owner's financial privileges when opening the staff directory.
+#[sqlx::test(migrations = "./migrations")]
+async fn pooled_directory_does_not_confer_owner_rights(admin: PgPool) {
+    let runtime = setup(&admin).await;
+    let actor = Uuid::new_v4();
+    let peer = Uuid::new_v4();
+    let own = Uuid::new_v4();
+    let job = Uuid::new_v4();
+    for (id, subject, store) in [(actor, "primary", own), (peer, "peer", job)] {
+        sqlx::query("INSERT INTO users(id,auth_provider,provider_subject) VALUES($1,'firebase-emulator',$2)").bind(id).bind(subject).execute(&admin).await.unwrap();
+        sqlx::query("INSERT INTO businesses(id,name,created_by,creation_key) VALUES($1,'Shop',$2,gen_random_uuid())").bind(store).bind(id).execute(&admin).await.unwrap();
+        sqlx::query("INSERT INTO products(id,business_id,name,slug,unit_price_minor,currency) VALUES(gen_random_uuid(),$1,'Cedar','cedar',900,'USD')").bind(store).execute(&admin).await.unwrap();
+        sqlx::query("INSERT INTO agent_controls(business_id,mode) VALUES($1,'enabled')")
+            .bind(store)
+            .execute(&admin)
+            .await
+            .unwrap();
+    }
+    sqlx::query("INSERT INTO memberships(id,user_id,business_id,role,status) VALUES(gen_random_uuid(),$1,$2,'admin','active')").bind(actor).bind(job).execute(&admin).await.unwrap();
+    let mut db = runtime.acquire().await.unwrap();
+    for (store, role) in [
+        (own, "owner"),
+        (job, "admin"),
+        (own, "owner"),
+        (job, "revoked"),
+    ] {
+        if role == "revoked" {
+            sqlx::query(
+                "UPDATE memberships SET status='revoked' WHERE business_id=$1 AND user_id=$2",
+            )
+            .bind(job)
+            .bind(actor)
+            .execute(&admin)
+            .await
+            .unwrap();
+        }
+        let mut tx = db.begin().await.unwrap();
+        let visible: i64 = sqlx::query_scalar("SELECT count(*) FROM products")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(visible, 0);
+        sqlx::query("SELECT set_config('app.subject','primary',true),set_config('app.provider','firebase-emulator',true),set_config('app.business_id',$1,true),set_config('app.staff_directory',$1,true),set_config('app.owner_directory',$1,true)").bind(store.to_string()).execute(&mut *tx).await.unwrap();
+        let ids: Vec<Uuid> = sqlx::query_scalar("SELECT business_id FROM products")
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(
+            ids,
+            if role == "revoked" {
+                vec![]
+            } else {
+                vec![store]
+            }
+        );
+        let controls: Vec<Uuid> = sqlx::query_scalar("SELECT business_id FROM agent_controls")
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(controls, if role == "owner" { vec![own] } else { vec![] });
+        let update = sqlx::query("UPDATE products SET unit_price_minor=950")
+            .execute(&mut *tx)
+            .await;
+        match role {
+            "owner" => {
+                assert_eq!(update.unwrap().rows_affected(), 1);
+                tx.commit().await.unwrap();
+            }
+            "admin" => {
+                assert_eq!(
+                    update
+                        .unwrap_err()
+                        .as_database_error()
+                        .unwrap()
+                        .code()
+                        .as_deref(),
+                    Some("42501")
+                );
+                tx.rollback().await.unwrap();
+            }
+            _ => {
+                assert_eq!(update.unwrap().rows_affected(), 0);
+                tx.rollback().await.unwrap();
+            }
+        }
+    }
+    let price: i32 =
+        sqlx::query_scalar("SELECT unit_price_minor FROM products WHERE business_id=$1")
+            .bind(job)
+            .fetch_one(&admin)
+            .await
+            .unwrap();
+    assert_eq!(price, 900);
 }

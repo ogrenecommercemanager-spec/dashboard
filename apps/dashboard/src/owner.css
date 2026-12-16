@@ -1,0 +1,27 @@
+body:has(.owner) {background:#f3f6f4}
+.owner {margin:6vh auto; width:min(92%,680px); color:#16352d; font:16px/1.5 system-ui; overflow-wrap:anywhere}
+.owner header {display:flex; align-items:center; gap:18px; margin-bottom:32px}
+.owner header strong {font-size:22px; letter-spacing:.12em}
+.owner header small {flex:1}
+.owner>form,.owner>section {padding:clamp(18px,5vw,40px); background:white; border:1px solid #dae3de; border-radius:18px}
+.owner :is(h1,h2) {margin-top:0; letter-spacing:-.04em}
+.owner label {display:block; font-weight:500}
+.owner input,.owner select {display:block; width:100%; box-sizing:border-box; border:1px solid #99aea4; padding:10px; border-radius:7px; margin:6px 0 18px; font:inherit}
+.owner button {background:#135943;color:white;border:0;border-radius:8px;padding:10px 16px;font:inherit;cursor:pointer;margin:4px 6px 4px 0}
+.owner button+button,.owner header button {background:#deede5;color:#184735}
+.owner fieldset {border:1px solid #dae3de;border-radius:10px;min-width:0}
+.owner [role=alert] {color:#952b1d}
+.owner button:disabled {opacity:.6}
+.owner>section,.owner>form {margin-bottom:20px}
+.owner .invite-row {display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;border-top:1px solid #dae3de;padding:12px 0;margin-top:10px}
+.owner .invite-result {background:#edf7ef;border-radius:10px;padding:16px;margin-top:16px}
+.owner .invite-result button {display:block;margin-top:12px}
+.owner button.remove {background:#fae8e5;color:#8a291c}
+.owner .invite-row>div {min-width:0;max-width:100%}
+.agents article {border-top:1px solid #dae3de;padding:14px 0}
+.agents small {display:block;margin:6px 0;color:#415d52}
+.agents summary {cursor:pointer;font-size:14px}
+.agents blockquote,.agents .agent-setup {margin:16px 0;padding:16px;border-radius:10px;background:#edf7ef;white-space:pre-wrap}
+.request-ref {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 14px;color:#526660}
+.request-ref code {user-select:all;font-size:12px}
+.request-ref button {font-size:13px;padding:6px 10px}

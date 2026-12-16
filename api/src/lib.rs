@@ -1,8 +1,13 @@
+mod agents;
 pub mod app;
 pub mod businesses;
 mod catalog;
 pub mod error;
+pub mod firebase;
+mod onboarding;
 mod orders;
 pub mod state;
+mod team;
+mod telemetry;
 mod tenancy;
 pub use tenancy::restricted;

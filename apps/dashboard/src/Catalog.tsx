@@ -1,15 +1,25 @@
+import { RequestError, requestRef } from './RequestError';
+import { Agents } from './Agents';
+import { PriceInput } from './PriceInput';
 import { DraftOrderForm } from "./DraftOrderForm";
-import { useState, type FormEvent } from 'react';
-import { createProduct, listProductsPage, updateProduct, type Product } from './catalog.generated';
+import { useEffect, useState, type FormEvent } from 'react';
+import { staffPolicyV1, createProduct, listProductsPage, updateProduct, type Product } from './catalog.generated';
 
 const stores = [
   { label: 'Store A', token: 'fixture-a', id: '10000000-0000-4000-8000-000000000001' },
   { label: 'Store B', token: 'fixture-b', id: '10000000-0000-4000-8000-000000000002' },
 ];
-type Store = typeof stores[number];
+type Store = typeof stores[number] & {role?:string};
 
-export function Catalog() {
-  const [store, setStore] = useState<Store>();
+export function Catalog({ active, principal, onDenied }: {onDenied?:(reason:unknown)=>void;active?: Store; principal?: string}) {
+  // The workspace keys the catalog by business. A refreshed token for the
+  // same store must not discard a draft confirmation or an in-progress edit.
+  const [loaded, setStore] = useState<Store>();
+  const store = loaded && (active ?? loaded);
+  useEffect(() => {
+    if (active && !loaded) void load(active);
+  }, [active, loaded]);
+  const permissions = staffPolicyV1[active ? active.role ?? '' : 'owner'] ?? [];
   const [products, setProducts] = useState<Product[]>([]);
   const [cursor, setCursor] = useState<string>();
   const [editing, setEditing] = useState<Product>();
@@ -38,6 +48,7 @@ export function Catalog() {
       setCursor(page.nextCursor);
       setStore(next);
     } catch (err) {
+      if (onDenied && (err as {code?:string})?.code === 'FORBIDDEN') return onDenied(err);
       const id = (err as {request_id?: string} | null)?.request_id;
       setError('Could not load products.' + (id ? ' Request ID ' + id : ''));
     } finally {
@@ -61,39 +72,47 @@ export function Catalog() {
     setNotice('');
     setError('');
     if (!name) return setError('Enter a product name.');
+    const raw = String(data.get('price') ?? '').trim();
+    if (raw && !/^\d+([.]\d{1,2})?$/.test(raw)) return setError('Enter dollars and up to two cents digits.');
+    const [whole, fraction = ''] = raw.split('.');
+    const cents = raw ? Number(whole + fraction.padEnd(2, '0')) : undefined;
+    if (cents !== undefined && cents > 2147483647) return setError('Price exceeds the supported range.');
+    const price = cents !== undefined && cents !== editing?.unit_price_minor ? {unit_price_minor:cents} : {};
     const changes = {
+      ...price,
       ...(name !== editing?.name && { name }),
       ...(slug !== editing?.slug && { slug }),
     };
-    if (!Object.keys(changes).length) return setError('Change the name or slug before saving.');
+    if (!Object.keys(changes).length) return setError('Change the name, slug or price before saving.');
     setBusy(true);
     try {
       const saved = editing
         ? await updateProduct(store.token, store.id, editing.id, changes)
-        : await createProduct(store.token, store.id, { name, slug });
+        : await createProduct(store.token, store.id, { name, slug, ...price });
       setProducts(editing ? products.map(p => p.id === saved.id ? saved : p) : [saved, ...products]);
       form.reset();
       select();
       setNotice(editing ? 'Product updated.' : 'Product created.');
     } catch (err) {
-      setError((err as {code?: string} | null)?.code === 'DUPLICATE_SLUG'
+      if (onDenied && (err as {code?:string})?.code === 'FORBIDDEN') return onDenied(err);
+      setError(((err as {code?: string} | null)?.code === 'DUPLICATE_SLUG'
         ? 'That slug is already in use in this store.'
-        : 'Could not confirm the save. Reload the store to check.');
+        : 'Could not confirm the save. Reload the store to check.') + requestRef(err));
     } finally {
       setBusy(false);
     }
   }
 
-  return <section>
+  return <><section>
     <h2>Products</h2>
-    <p>Choose a local test owner.</p>
+    {!active && <><p>Choose a local test owner.</p>
     {stores.map(s => <button key={s.id} disabled={busy} aria-pressed={store === s}
-      onClick={() => load(s)}>{s.label}</button>)}
+      onClick={() => load(s)}>{s.label}</button>)}</>}
     {store && <>
       <h3>{store.label} catalog</h3>
       {products.length ? <ul>{products.map(p => <li key={p.id}>
         <button disabled={busy} onClick={() => select(p)}>{p.name}</button>
-        <small> /{p.slug}</small>
+        <small> /{p.slug} · {p.unit_price_minor == null ? 'No price' : p.currency + ' ' + (p.unit_price_minor / 100).toFixed(2)}</small>
       </li>)}</ul> : <p>No products yet.</p>}
       {cursor && <button disabled={busy} onClick={() => load(store, cursor)}>Load more products</button>}
       <form key={editing?.id ?? 'new'} onSubmit={save}>
@@ -103,15 +122,20 @@ export function Catalog() {
           <label>Slug <input name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*"
             title="Use lowercase letters and numbers separated by single hyphens"
             defaultValue={editing?.slug} /></label>
+          {permissions.includes('catalog.price') && (!editing?.currency || editing.currency === 'USD') &&
+            <PriceInput cents={editing?.unit_price_minor} />}
           <div>
             <button type="submit">{editing ? 'Save changes' : 'Create product'}</button>
             {editing && <button type="button" onClick={() => select()}>Cancel</button>}
           </div>
         </fieldset>
       </form>
-      <DraftOrderForm key={store.id} token={store.token} business={store.id} products={products} />
+      {permissions.includes('orders.draft') && <DraftOrderForm onDenied={onDenied} key={store.id} principal={principal} token={store.token} business={store.id} products={products.filter(p => p.unit_price_minor != null)} />}
     </>}
-    {error && <p role="alert">{error}</p>}
+    {error && <RequestError text={error}/>}
     {(busy || notice) && <p role="status">{busy ? 'Working…' : notice}</p>}
-  </section>;
+  </section>
+    {active && permissions.includes('agents.manage') &&
+      <Agents key={active.id} token={active.token} business={active.id} products={products} onDenied={onDenied}/>}
+  </>;
 }

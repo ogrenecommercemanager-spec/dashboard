@@ -1,10 +1,25 @@
 # OEM platform
 
+[PRD 03 closeout](docs/prd-03-closeout.md) · [PRD 04 handoff](docs/prd-04-handoff.md) ·
+[Wave A walkthrough and local acceptance results](docs/tb-03-9.md)
+
 The local dashboard reads a synthetic product through Axum and PostgreSQL. On a fresh volume, Store A has Cedar Candle and Store B starts empty. Select a store to add a product or click a product name to edit it. Both buttons use public test credentials. Only run this on a trusted local machine.
 
 Compose runs migrations and fixture setup before starting the API as platform_runtime. See [write checks and rollback](docs/tb-02-2.md).
 
 ## Engineering records
+
+- [TB-03.8 API health, incident drill and request lookup](docs/tb-03-8.md)
+- [TB-03.7 route permissions and tenant isolation](docs/tb-03-7.md)
+- [TB-03.6 ownership transfer and account closure](docs/tb-03-6.md)
+- [TB-03.5 iOS catalog parity](docs/tb-03-5.md)
+- [TB-03.4 delegated description drafts](docs/tb-03-4.md)
+- [TB-03.3 staff role changes and immediate removal](docs/tb-03-3.md)
+
+- [TB-03.2 staff invitations, permissions and test instructions](docs/tb-03-2.md)
+
+- [TB-03.1 local owner sign-in and business creation](docs/tb-03-1.md)
+- [PRD 03 implementation plan](docs/prd-03-plan.md)
 
 - [PRD 02 closeout and verification](docs/prd-02-closeout.md)
 - [How OEM works after PRDs 1 and 2](docs/prd-01-02-guide.md)

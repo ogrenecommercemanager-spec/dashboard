@@ -72,7 +72,7 @@ async fn catalog_isolation(admin: PgPool) {
         get("fixture-a", A, true).await,
         (
             200,
-            json!([{"name":"Cedar Candle","slug":"cedar-candle","id":"40000000-0000-4000-8000-000000000001"}])
+            json!([{"name":"Cedar Candle","unit_price_minor":1800,"currency":"USD","slug":"cedar-candle","id":"40000000-0000-4000-8000-000000000001"}])
         )
     );
     let count = "SELECT count(*) FROM products";

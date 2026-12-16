@@ -75,6 +75,8 @@ jobs:
       - name: Check generated catalog clients
         working-directory: .
         run: |
+          python3 packages/contracts/check_policy.py
+          python3 -B scripts/diagnostics/test_collect.py
           python3 packages/contracts/generate.py
           git diff --exit-code -- packages/contracts/Catalog.swift apps/dashboard/src/catalog.generated.ts
 

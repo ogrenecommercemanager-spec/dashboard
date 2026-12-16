@@ -14,8 +14,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     tracing_subscriber::fmt()
+        .json()
         .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "info,platform_api=info".into())
+                .add_directive("sqlx::query=off".parse()?)
+                .add_directive("reqwest=off".parse()?)
+                .add_directive("hyper=off".parse()?),
         )
         .init();
 
@@ -38,14 +43,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let state = AppState { pool, local_only };
 
-    let router = app::create_router(state);
+    let project = std::env::var("OEM_FIREBASE_PROJECT");
+    let owner_mode = project.is_ok();
+    let router = match project {
+        Ok(id) if local_only => {
+            app::owner_router(state, platform_api::firebase::Verifier::new(id)?)
+        }
+        Err(std::env::VarError::NotPresent) => app::create_router(state),
+        _ => return Err("owner tracer requires a local Firebase configuration".into()),
+    };
 
     let port = match std::env::var("PORT") {
         Ok(port) => port.parse::<u16>()?,
         Err(std::env::VarError::NotPresent) => 8080,
         Err(error) => return Err(error.into()),
     };
-    let address = std::net::SocketAddr::from(([0, 0, 0, 0], port));
+    let address = std::net::SocketAddr::from((
+        if owner_mode {
+            [127, 0, 0, 1]
+        } else {
+            [0, 0, 0, 0]
+        },
+        port,
+    ));
     tracing::info!(%address, "starting API");
 
     let listener = tokio::net::TcpListener::bind(address).await?;

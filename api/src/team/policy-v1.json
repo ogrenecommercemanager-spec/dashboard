@@ -1,0 +1,26 @@
+{
+  "owner": [
+    "catalog.edit",
+    "catalog.price",
+    "orders.draft",
+    "staff.invite.employee",
+    "staff.invite.admin",
+    "payments.settings",
+    "staff.list",
+    "staff.change",
+    "staff.remove.employee",
+    "staff.remove.admin",
+    "agents.manage",
+    "ownership.manage"
+  ],
+  "admin": [
+    "catalog.edit",
+    "orders.draft",
+    "staff.invite.employee",
+    "staff.list",
+    "staff.remove.employee"
+  ],
+  "employee": [
+    "catalog.edit"
+  ]
+}
