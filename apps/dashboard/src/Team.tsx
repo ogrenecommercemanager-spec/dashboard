@@ -13,7 +13,7 @@ function message(err: unknown, text: string) {
   return id ? text + ' Request ID ' + id : text;
 }
 
-export function Team({ token, business, role }: { token: string; business: string; role: string }) {
+export function Team({ token, business, role, ownEmail }: { ownEmail: string | null; token: string; business: string; role: string }) {
   const [rows, setRows] = useState<Invitation[]>([]);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
@@ -38,13 +38,18 @@ export function Team({ token, business, role }: { token: string; business: strin
     if (busy) return;
     const form = event.currentTarget;
     const fields = new FormData(form);
+    const email = String(fields.get('email')).trim();
+    if (email.toLowerCase() === ownEmail?.trim().toLowerCase()) {
+      setError('You cannot invite yourself.');
+      return;
+    }
     setBusy(true);
     setError('');
     setCode('');
     setCopied(false);
     try {
       const invite = await inviteStaff(token, business, {
-        email: String(fields.get('email')).trim(),
+        email,
         role: String(fields.get('role')),
       });
       setCode(invite.code);

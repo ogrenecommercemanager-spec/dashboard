@@ -38,7 +38,7 @@ export function PriceInput({cents}: {cents?: number}) {
         required={cents != null} aria-describedby={hint}
         defaultValue={cents == null ? '' : (cents / 100).toFixed(2)}
         onInput={formatPrice} onFocus={event => event.currentTarget.select()}
-        style={{textAlign:'right',fontVariantNumeric:'tabular-nums'}} />
+        style={{textAlign:'left',fontVariantNumeric:'tabular-nums'}} />
     </label>
     <small id={hint}>Type 1250 for $12.50. Only priced products appear in draft orders.</small>
   </div>;

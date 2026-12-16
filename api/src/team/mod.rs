@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 fn fail(id: Uuid, f: Failure) -> Response {
     match f {
+        Failure::SelfInvite => rejection(StatusCode::BAD_REQUEST, "SELF_INVITATION"),
         Failure::Invalid => rejection(StatusCode::BAD_REQUEST, "INVALID_INPUT"),
         Failure::Denied => rejection(StatusCode::FORBIDDEN, "FORBIDDEN"),
         Failure::AlreadyMember => rejection(StatusCode::CONFLICT, "ALREADY_MEMBER"),

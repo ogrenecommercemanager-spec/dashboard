@@ -101,7 +101,8 @@ mod tests {
             .await
             .unwrap();
         let user = Identity {
-            verified_email: None,
+            email: None,
+            email_verified: false,
             provider: "firebase-emulator",
             uid: "owner-a".into(),
             request_id: Uuid::new_v4(),
@@ -128,7 +129,8 @@ mod tests {
         .unwrap();
         assert_eq!(events, [(actor, first.id, user.request_id)]);
         let other = Identity {
-            verified_email: None,
+            email: None,
+            email_verified: false,
             provider: "firebase-emulator",
             uid: "owner-b".into(),
             request_id: Uuid::new_v4(),

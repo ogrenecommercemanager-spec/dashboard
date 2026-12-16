@@ -12,7 +12,8 @@ test('invite both staff roles, verify recipient, edit catalog with limited right
   }
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await page.goto('/');
-  await register(crypto.randomUUID() + '@example.invalid');
+  const owner = crypto.randomUUID() + '@example.invalid';
+  await register(owner);
   await page.getByLabel('Business name').fill('Studio');
   await button('Create business').click();
   await page.getByLabel('Product name').fill('Sage');
@@ -20,6 +21,11 @@ test('invite both staff roles, verify recipient, edit catalog with limited right
   await page.getByLabel('Price (USD)').fill('7.25');
   await button('Create product').click();
   await expect(button('Sage')).toBeVisible();
+  await expect(page.getByLabel('Price (USD)')).toHaveCSS('text-align', 'left');
+  await page.getByLabel('Staff email').fill(owner.toUpperCase());
+  await button('Create invitation').click();
+  await expect(page.getByText('You cannot invite yourself.')).toBeVisible();
+  await expect(page.getByLabel('Share this code')).toHaveCount(0);
   const invites = [];
   for (const role of ['employee', 'admin']) {
     const email = crypto.randomUUID() + '@example.invalid';

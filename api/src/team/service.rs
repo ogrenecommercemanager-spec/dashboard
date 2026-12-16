@@ -21,6 +21,7 @@ pub struct Invitation {
 #[derive(Debug)]
 pub enum Failure {
     Invalid,
+    SelfInvite,
     Denied,
     AlreadyMember,
     Database(Option<String>),
@@ -65,6 +66,10 @@ pub async fn invite(pool: &PgPool, ctx: &Context, input: Input) -> Result<Uuid, 
     };
     let mut tx = authorized(pool, ctx, action).await?;
     let email = input.email.trim().to_ascii_lowercase();
+    let sender = ctx.subject.email.as_deref().ok_or(Failure::Denied)?;
+    if email == sender {
+        return Err(Failure::SelfInvite);
+    }
     let Some((local, domain)) = email.split_once('@') else {
         return Err(Failure::Invalid);
     };
@@ -93,7 +98,11 @@ pub async fn invite(pool: &PgPool, ctx: &Context, input: Input) -> Result<Uuid, 
     Ok(code)
 }
 pub async fn accept(pool: &PgPool, identity: &Identity, code: Uuid) -> Result<Uuid, Failure> {
-    let email = identity.verified_email.as_deref().ok_or(Failure::Denied)?;
+    let email = identity
+        .email
+        .as_deref()
+        .filter(|_| identity.email_verified)
+        .ok_or(Failure::Denied)?;
     let mut tx = pool.begin().await?;
     tenancy::set_context(&mut tx, identity, Uuid::nil()).await?;
     let actor = user(&mut tx).await?;
@@ -121,7 +130,8 @@ mod tests {
     fn identity(name: &str) -> Identity {
         Identity {
             uid: name.to_owned(),
-            verified_email: Some(format!("{name}@example.invalid")),
+            email_verified: true,
+            email: Some(format!("{name}@example.invalid")),
             provider: "firebase-emulator",
             request_id: Uuid::new_v4(),
         }
@@ -159,6 +169,19 @@ mod tests {
             business,
             request_id: Uuid::new_v4(),
         };
+        assert!(matches!(
+            invite(
+                &pool,
+                &ctx,
+                Input {
+                    email: " OWNER@EXAMPLE.INVALID ".into(),
+                    role: "employee".into()
+                }
+            )
+            .await,
+            Err(Failure::SelfInvite)
+        ));
+        assert!(list(&pool, &ctx).await.unwrap().is_empty());
         let expired = invite(&pool, &ctx, employee("late")).await.unwrap();
         sqlx::query("UPDATE invitations SET expires_at=now()-interval '1 second'")
             .execute(&admin)

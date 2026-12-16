@@ -106,6 +106,12 @@ def team(port, accounts, product):
     foreign = accounts[1][1]["id"]
     email, unverified, employee = staff_account()
     other_email, _, admin = staff_account()
+    from base64 import urlsafe_b64decode
+    own_email = json.loads(urlsafe_b64decode(owner.split(".")[1] + "=="))["email"]
+    for role in ("employee", "admin"):
+        result, _ = check(port, "POST", invitations, 400, dict(email=" "+own_email.upper()+" ", role=role), **scope)
+        assert result["code"] == "SELF_INVITATION"
+    assert check(port,"GET",invitations,200,**scope)[0] == []
     staff = dict(email=email, role="employee")
     for method, path in [("GET", invitations), ("POST", invitations), ("POST", accept)]:
         check(port, method, path, 401, token=None)

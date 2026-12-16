@@ -14,7 +14,8 @@ use uuid::Uuid;
 
 pub(crate) struct Identity {
     pub uid: String,
-    pub verified_email: Option<String>,
+    pub email: Option<String>,
+    pub email_verified: bool,
     pub provider: &'static str,
     pub request_id: Uuid,
 }
@@ -31,7 +32,7 @@ impl FromRequestParts<AppState> for Identity {
             return Err(denied());
         }
         let request_id = parts.extensions.get::<RequestId>().expect("trace layer").0;
-        let (uid, provider, verified_email) = if let Some(verifier) =
+        let (uid, provider, email, email_verified) = if let Some(verifier) =
             parts.extensions.get::<Verifier>()
         {
             let start = std::time::Instant::now();
@@ -49,11 +50,12 @@ impl FromRequestParts<AppState> for Identity {
                 "fixture-b" => "owner-b",
                 _ => return Err(denied()),
             };
-            (name.to_owned(), "local", None)
+            (name.to_owned(), "local", None, false)
         };
         Ok(Self {
             uid,
-            verified_email,
+            email,
+            email_verified,
             provider,
             request_id,
         })

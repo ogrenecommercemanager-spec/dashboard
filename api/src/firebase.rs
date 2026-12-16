@@ -93,7 +93,7 @@ impl Verifier {
     pub(crate) async fn verify(
         &self,
         token: &str,
-    ) -> Result<(String, &'static str, Option<String>), Failure> {
+    ) -> Result<(String, &'static str, Option<String>, bool), Failure> {
         let issuer = format!("https://securetoken.google.com/{}", self.project);
         let demo = self.project == DEMO;
         let claims: Claims = if demo {
@@ -155,9 +155,8 @@ impl Verifier {
                 .json::<serde_json::Value>()
                 .await
                 .map_err(|_| Unavailable)?;
-            if claims.email_verified
-                && (data["users"][0]["emailVerified"] != true
-                    || data["users"][0]["email"].as_str() != claims.email.as_deref())
+            if (claims.email_verified && data["users"][0]["emailVerified"] != true)
+                || data["users"][0]["email"].as_str() != claims.email.as_deref()
             {
                 return Err(Invalid);
             }
@@ -176,10 +175,8 @@ impl Verifier {
             } else {
                 "firebase"
             },
-            claims
-                .email
-                .filter(|_| claims.email_verified)
-                .map(|e| e.to_ascii_lowercase()),
+            claims.email.map(|e| e.trim().to_ascii_lowercase()),
+            claims.email_verified,
         ))
     }
 }
@@ -216,7 +213,12 @@ mod tests {
         let verified = verifier.verify(&signed).await.unwrap();
         assert_eq!(
             verified,
-            ("synthetic-project:test-owner".into(), "firebase", None)
+            (
+                "synthetic-project:test-owner".into(),
+                "firebase",
+                None,
+                false
+            )
         );
         for (field, value) in [
             ("exp", json!(now - 1)),

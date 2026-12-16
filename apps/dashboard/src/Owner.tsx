@@ -118,7 +118,7 @@ function Workspace({ session }: {session: {user: User}}) {
         <p>{user.email} · {active.role}</p>
         <Catalog key={`catalog-${active.id}`} active={active} principal={account.id} />
         {staffPolicyV1[active.role]?.includes('staff.invite.employee') &&
-          <Team key={`team-${active.id}`} token={active.token} business={active.id} role={active.role}/>}
+          <Team ownEmail={user.email} key={`team-${active.id}`} token={active.token} business={active.id} role={active.role}/>}
       </> : <form onSubmit={create}>
         <h1>Create your business</h1>
         <label>Business name<input name="name" required maxLength={100} /></label>
