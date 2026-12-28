@@ -35,6 +35,7 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
         "checkout_orders",
         "delegated_agent_grants",
         "fulfillment_work",
+        "fulfillments",
         "inventory_movements",
         "invitations",
         "memberships",
@@ -81,6 +82,16 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
         for (name, read, insert, update, reference) in columns {
             let column = name.as_str();
             let may_insert = match table.as_str() {
+                "fulfillments" => matches!(
+                    column,
+                    "business_id"
+                        | "order_id"
+                        | "actor_id"
+                        | "request_id"
+                        | "status"
+                        | "quantity"
+                        | "tracking"
+                ),
                 "inventory_movements" => matches!(
                     column,
                     "business_id"

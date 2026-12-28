@@ -290,3 +290,7 @@ pub(super) async fn purchase(pool: &PgPool, event: &Value) -> ApiResult<()> {
     .record(pool, &s, &refunds)
     .await
 }
+
+#[cfg(test)]
+#[path = "fulfillment_tests.rs"]
+mod fulfillment_tests;

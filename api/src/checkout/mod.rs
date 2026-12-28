@@ -1,5 +1,6 @@
 pub mod reconcile;
 mod replay;
+pub(crate) use repository::lock_payment;
 mod repository;
 mod service;
 use crate::{

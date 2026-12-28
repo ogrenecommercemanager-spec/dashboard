@@ -1,3 +1,4 @@
+import { FulfillmentPanel } from './FulfillmentPanel';
 import {Pricing} from './Pricing';
 import { RequestError, requestRef } from './RequestError';
 import {AccountClosure} from './Ownership';
@@ -147,6 +148,8 @@ function Workspace({ session }: {session: {user: User}}) {
             <OfferPreview key={`preview-${active.id}`}/>
             <Pricing key={`terms-${active.id}`} token={active.token} business={active.id}/>
           </>}
+        {staffPolicyV1[active.role]?.includes('orders.fulfill') &&
+          <FulfillmentPanel key={`fulfillment-${active.id}`} token={active.token} business={active.id} onDenied={reason=>refreshAccess(true,reason)} />}
         <Catalog onDenied={reason=>refreshAccess(true,reason)} key={`catalog-${active.id}`} active={active} principal={account.id} />
         {staffPolicyV1[active.role]?.includes('staff.invite.employee') &&
           <Team onDenied={reason=>refreshAccess(true,reason)} ownEmail={user.email} key={`team-${active.id}`} token={active.token} business={active.id} role={active.role}/>}

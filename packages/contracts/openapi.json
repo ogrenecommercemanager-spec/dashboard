@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "OEM local merchant API",
-    "version": "0.14.0"
+    "version": "0.15.0"
   },
   "paths": {
     "/v1/products": {
@@ -2782,6 +2782,171 @@
           }
         }
       }
+    },
+    "/v1/orders/{id}/fulfillment": {
+      "get": {
+        "operationId": "getFulfillment",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Current order handoff and remaining or handed-over quantity",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fulfillment"
+                },
+                "example": {
+                  "status": "shipped",
+                  "tracking": "DEMO-1042",
+                  "quantity": 1,
+                  "product": "Cedar Candle",
+                  "order_id": "90000000-0000-4000-8000-000000000001"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "recordFulfillment",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Current order handoff and remaining or handed-over quantity",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fulfillment"
+                },
+                "example": {
+                  "status": "shipped",
+                  "tracking": "DEMO-1042",
+                  "quantity": 1,
+                  "product": "Cedar Candle",
+                  "order_id": "90000000-0000-4000-8000-000000000001"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Send the observed sellable order quantity. Tracking is required for shipment and empty for pickup. An identical current action is safe to replay. Refresh after conflicts.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FulfillmentChange"
+              },
+              "example": {
+                "status": "shipped",
+                "tracking": "DEMO-1042",
+                "quantity": 1
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3676,7 +3841,7 @@
         }
       },
       "CheckoutRequest": {
-        "description": "Set paid_only to retrieve a paid order without preparing a session. Set shipped to record dispatch or classify a legacy order, or sellable_total to confirm cumulative sellable returns.",
+        "description": "Set paid_only to retrieve a paid order without preparing a session. Use recordFulfillment for new shipments and pickups. Set shipped only for historical classification or replay. Use sellable_total to confirm cumulative sellable returns.",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -3768,6 +3933,7 @@
             "format": "int32"
           },
           "shipped": {
+            "description": "True after dispatch or completed pickup. Read getFulfillment to distinguish them.",
             "type": "boolean"
           },
           "shipping_known": {
@@ -4209,6 +4375,74 @@
           "total"
         ],
         "additionalProperties": false
+      },
+      "FulfillmentChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "shipped",
+              "ready_for_pickup",
+              "picked_up"
+            ]
+          },
+          "tracking": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "status",
+          "tracking",
+          "quantity"
+        ]
+      },
+      "Fulfillment": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "blocked",
+              "cancelled",
+              "shipped",
+              "ready_for_pickup",
+              "picked_up"
+            ]
+          },
+          "tracking": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "tracking",
+          "quantity",
+          "order_id",
+          "product"
+        ]
       }
     }
   }

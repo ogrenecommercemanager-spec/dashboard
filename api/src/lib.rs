@@ -5,6 +5,7 @@ mod cart;
 mod catalog;
 mod checkout;
 mod controls;
+mod fulfillment;
 pub use checkout::reconcile;
 mod connect;
 pub mod error;

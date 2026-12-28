@@ -103,7 +103,7 @@ pub(super) async fn paid(
     Ok(())
 }
 
-pub(super) async fn lock_payment(tx: &mut Tx<'_>, order: Uuid) -> sqlx::Result<()> {
+pub(crate) async fn lock_payment(tx: &mut Tx<'_>, order: Uuid) -> sqlx::Result<()> {
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,45))")
         .bind(order.to_string())
         .execute(&mut **tx)

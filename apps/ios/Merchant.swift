@@ -17,6 +17,9 @@ final class CatalogSession {
   var product: Product?
   var name = ""
   var cents = ""
+  var orderID = ""
+  var tracking = ""
+  var fulfillment: Fulfillment?
   var busy = false
   var rights: [String] { staffPolicyV1[store?.role ?? ""] ?? [] }
   var canPrice: Bool { rights.contains("catalog.price") }
@@ -33,6 +36,9 @@ final class CatalogSession {
     reference = ""
   }
   func closeStore() {
+    orderID = ""
+    tracking = ""
+    fulfillment = nil
     store = nil
     products = []
     edit(nil)
@@ -96,6 +102,23 @@ final class CatalogSession {
     products = try await listProducts(baseURL: api, token: token, business: id)
     store = business
   }
+  func fulfill(_ action: String? = nil, baseURL: URL = api) async throws {
+    guard rights.contains("orders.fulfill"), let store, let business = UUID(uuidString: store.id),
+      let id = UUID(uuidString: orderID.trimmingCharacters(in: .whitespacesAndNewlines))
+    else { message = "Check the order ID and business."; return }
+    let previous = fulfillment
+    fulfillment = nil
+    if let action {
+      guard let previous, UUID(uuidString: previous.order_id) == id else { return }
+      let number = action == "shipped" ? tracking.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+      let input = FulfillmentChange(status: action, tracking: number, quantity: previous.quantity)
+      fulfillment = try await recordFulfillment(
+        baseURL: baseURL, token: token, business: business, id: id, input: input)
+    } else {
+      fulfillment = try await getFulfillment(baseURL: baseURL, token: token, business: business, id: id)
+    }
+    tracking = ""
+  }
   func save() async throws {
     guard valid, rights.contains("catalog.edit"), let store, let product,
       let business = UUID(uuidString: store.id), let id = UUID(uuidString: product.id)
@@ -112,6 +135,7 @@ final class CatalogSession {
   }
 }
 
+#if !FULFILLMENT_TEST
 @main struct Merchant: App {
   @State private var session = CatalogSession()
   var body: some Scene {
@@ -123,7 +147,9 @@ final class CatalogSession {
     }
   }
 }
+#endif
 struct CatalogScreen: View {
+  @State private var handoff: String?
   @Environment(\.colorScheme) private var scheme
   @Bindable var session: CatalogSession
   func submit(_ label: String, _ action: @escaping () async throws -> Void) -> some View {
@@ -181,6 +207,40 @@ struct CatalogScreen: View {
               Button("Back to products") { session.edit(nil) }
             }
           } else {
+            if session.rights.contains("orders.fulfill") {
+              Section("Order fulfillment") {
+                TextField("Order ID", text: $session.orderID)
+                  .textInputAutocapitalization(.never).autocorrectionDisabled()
+                  .onChange(of: session.orderID) {
+                    session.fulfillment = nil
+                    session.tracking = ""
+                    handoff = nil
+                  }
+                submit("Load order") { try await session.fulfill() }
+                if let item = session.fulfillment {
+                  Text("\(item.product) × \(item.quantity)").font(.headline)
+                  Text(item.status.replacingOccurrences(of: "_", with: " ").capitalized)
+                  if !item.tracking.isEmpty { LabeledContent("Tracking", value: item.tracking) }
+                  if item.status == "pending" {
+                    TextField("Tracking number", text: $session.tracking).autocorrectionDisabled()
+                    Button("Mark shipped") { handoff = "shipped" }
+                      .disabled(session.tracking.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button("Mark ready for pickup") { handoff = "ready_for_pickup" }
+                      .disabled(!session.tracking.isEmpty)
+                  } else if item.status == "ready_for_pickup" {
+                    Button("Confirm pickup") { handoff = "picked_up" }
+                  }
+                }
+              }.confirmationDialog("Confirm order update", isPresented: Binding(
+                get: { handoff != nil }, set: { if !$0 { handoff = nil } }
+              ), titleVisibility: .visible) {
+                if let action = handoff {
+                  Button(action.replacingOccurrences(of: "_", with: " ").capitalized) {
+                    Task { await session.perform { try await session.fulfill(action) } }
+                  }
+                }
+              }
+            }
             Section("Products") {
               if session.products.isEmpty { Text("Create your first product on the dashboard.") }
               ForEach(session.products, id: \.id) { item in

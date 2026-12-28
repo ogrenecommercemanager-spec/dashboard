@@ -213,11 +213,9 @@ pub(super) async fn start(pool: &PgPool, c: &Context, input: super::Input) -> Ap
             return Err(blocked());
         }
         let (shipped, total) = match (input.shipped, input.sellable_total) {
-            (Some(value), None)
-                if q.shipped.is_none()
-                    || q.shipped == Some(value)
-                    || (value && q.refunded < q.total() && q.restocked < q.quantity) =>
-            {
+            // Keep historical classification and exact replays. New handoffs
+            // must use the audited fulfillment operation.
+            (Some(value), None) if q.shipped.is_none() || q.shipped == Some(value) => {
                 (value, q.restocked)
             }
             (None, Some(n))

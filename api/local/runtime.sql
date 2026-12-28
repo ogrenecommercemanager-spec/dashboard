@@ -90,3 +90,35 @@ GRANT SELECT ON demo_public_products TO platform_runtime;
 GRANT UPDATE(stock) ON checkout_offers TO platform_runtime;
 GRANT SELECT, INSERT(business_id,product_id,actor_id,request_id,before_stock,after_stock,version)
  ON inventory_movements TO platform_runtime;
+
+GRANT SELECT, INSERT(business_id,order_id,actor_id,request_id,status,quantity,tracking)
+ ON fulfillments TO platform_runtime;
+
+-- Local-only projections. Explicit member and order predicates apply even
+-- when the fixture bootstrap owner reads tables with forced row policies.
+CREATE OR REPLACE VIEW demo_fulfillment_source WITH (security_barrier=true) AS
+ SELECT c.business_id,c.order_id,i.name AS product,c.quantity-c.restocked AS remaining,
+    c.shipped,c.released_at IS NOT NULL OR w.canceled_at IS NOT NULL AS cancelled,
+    EXISTS(SELECT FROM payment_ledger l WHERE l.order_id=c.order_id
+        AND l.scope=c.account AND l.action='capture' AND l.provider_id=c.paid_intent
+        AND l.amount_minor=c.merchandise::bigint+c.shipping+c.tax) AS captured,
+    coalesce((SELECT sum(amount_minor) FROM payment_ledger l WHERE l.order_id=c.order_id),0) AS balance,
+    EXISTS(SELECT FROM refund_requests r WHERE r.order_id=c.order_id AND r.refund_id IS NULL) AS refund_pending,
+    EXISTS(SELECT FROM payment_exceptions e WHERE e.order_id=c.order_id AND
+      (e.kind='lost' OR (e.kind='open' AND NOT EXISTS(SELECT FROM payment_exceptions x
+       WHERE x.account=e.account AND x.reference=e.reference AND x.kind='won')))) AS disputed
+ FROM checkout_orders c
+ JOIN order_items i USING(business_id,order_id,product_id)
+ LEFT JOIN fulfillment_work w USING(business_id,order_id)
+ WHERE fulfillment_member(c.business_id)
+   AND c.order_id=nullif(current_setting('app.fulfillment_order',true),'')::uuid;
+GRANT SELECT ON demo_fulfillment_source TO platform_runtime;
+
+-- Keep payment identifiers and refund privileges out of the staff path.
+CREATE OR REPLACE VIEW demo_handoff WITH (security_barrier=true) AS
+ SELECT business_id,order_id,shipped FROM checkout_orders c
+ WHERE c.shipped IS FALSE AND fulfillment_member(c.business_id)
+ AND c.order_id=nullif(current_setting('app.fulfillment_order',true),'')::uuid
+ AND EXISTS(SELECT FROM fulfillments f WHERE f.order_id=c.order_id
+    AND f.actor_id=pricing_actor() AND f.status IN ('shipped','picked_up'));
+GRANT SELECT,UPDATE(shipped) ON demo_handoff TO platform_runtime;
