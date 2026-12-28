@@ -37,13 +37,13 @@ pub(crate) async fn exercise(admin: &PgPool, api: &PgPool, b: Uuid) {
             .fetch_one(&mut *rollback)
             .await
             .unwrap(),
-        13
+        16
     );
     rollback.rollback().await.unwrap();
     let events:Value=sqlx::query_scalar("SELECT jsonb_object_agg(kind,n) FROM (SELECT kind,count(*) n FROM notification_outbox GROUP BY kind) x").fetch_one(admin).await.unwrap();
     assert_eq!(
         events,
-        json!({"paid":7,"refunded":2,"ready_for_pickup":1,"picked_up":1,"shipped":1})
+        json!({"canceled":1,"paid":8,"refunded":2,"ready_for_pickup":2,"picked_up":1,"shipped":1})
     );
     sqlx::raw_sql(include_str!("../../local/notification_worker.sql"))
         .execute(admin)
@@ -78,7 +78,7 @@ pub(crate) async fn exercise(admin: &PgPool, api: &PgPool, b: Uuid) {
     );
     tx.commit().await.unwrap();
     let (x, y) = tokio::join!(repo::expand(pool, b), repo::expand(pool, b));
-    assert_eq!(x.unwrap() + y.unwrap(), 24);
+    assert_eq!(x.unwrap() + y.unwrap(), 30);
     let sim = Simulation(pool);
     let fail = Failure(Outcome::Transient);
     let lost = take(pool, b, &sim).await;
@@ -95,7 +95,7 @@ pub(crate) async fn exercise(admin: &PgPool, api: &PgPool, b: Uuid) {
     let (x, y) = tokio::join!(once(pool, b, &sim), once(pool, b, &sim));
     assert_eq!(
         x.unwrap()["processed"].as_u64().unwrap() + y.unwrap()["processed"].as_u64().unwrap(),
-        19
+        25
     );
     expire(admin, lost.id).await;
     let replay = take(pool, b, &sim).await;
@@ -111,7 +111,7 @@ pub(crate) async fn exercise(admin: &PgPool, api: &PgPool, b: Uuid) {
             .fetch_one(admin)
             .await
             .unwrap(),
-        20
+        26
     );
     assert!(deliver(pool, first, &fail).await.unwrap());
     for delay in [60., 300., 1800.] {
@@ -154,4 +154,142 @@ pub(crate) async fn exercise(admin: &PgPool, api: &PgPool, b: Uuid) {
     assert_eq!(command(pool, &run).await.unwrap()["processed"], 1);
     assert_eq!(sqlx::query_scalar::<_,i64>("SELECT count(*) FROM notification_history WHERE delivery_id=$1 AND state='sending' AND cycle=0").bind(id).fetch_one(admin).await.unwrap(),4);
     assert_eq!(repo::review(pool, b).await.unwrap().len(), 2);
+    email_trace(admin, pool, b).await;
+}
+
+#[test]
+fn only_disposable_recipients() {
+    for invalid in [
+        "a@real.com",
+        "a@b.test\r\nBcc:x@y.test",
+        "a@b.test,c@d.test",
+        "x@.test",
+        "x y@test.test",
+    ] {
+        assert!(!email::local_address(invalid));
+    }
+    assert!(email::local_address("buyer+1@shop.test"));
+}
+
+async fn email_trace(admin: &PgPool, pool: &PgPool, b: Uuid) {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use tokio::{
+        io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+        net::TcpListener,
+    };
+    sqlx::raw_sql("INSERT INTO notification_lab.email_settings(business_id,store,pickup,mailbox,orders,low_stock,overdue_hours,enabled_at)
+ VALUES('10000000-0000-4000-8000-000000000001','Cedar','Front desk, 12 Oak St, 9–5','team@example.test',true,50,24,'epoch');
+ INSERT INTO fulfillment_work(business_id,order_id,queued_at)
+ SELECT business_id,order_id,now()-interval '2 days' FROM checkout_orders c
+ WHERE paid_intent IS NOT NULL AND shipped IS FALSE AND restocked=0
+ AND NOT EXISTS(SELECT FROM fulfillments f WHERE f.order_id=c.order_id)
+ AND NOT EXISTS(SELECT FROM refund_requests r WHERE r.order_id=c.order_id)
+ AND NOT EXISTS(SELECT FROM fulfillment_work w WHERE w.order_id=c.order_id) LIMIT 1;").execute(admin).await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let smtp = email::Smtp {
+        pool,
+        port: listener.local_addr().unwrap().port(),
+    };
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let capture = tokio::spawn(async move {
+        loop {
+            let mut io = BufReader::new(listener.accept().await.unwrap().0);
+            io.write_all(b"220 local\r\n").await.unwrap();
+            for prefix in ["HELO ", "MAIL FROM:", "RCPT TO:", "DATA"] {
+                let mut line = String::new();
+                io.read_line(&mut line).await.unwrap();
+                assert!(line.starts_with(prefix));
+                io.write_all(if prefix == "DATA" {
+                    b"354 data\r\n"
+                } else {
+                    b"250 okay\r\n"
+                })
+                .await
+                .unwrap();
+            }
+            let mut raw = String::new();
+            loop {
+                let mut line = String::new();
+                assert!(io.read_line(&mut line).await.unwrap() > 0);
+                if line == ".\r\n" {
+                    break;
+                }
+                raw.push_str(&line);
+            }
+            let (headers, body) = raw.split_once("\r\n\r\n").unwrap();
+            let decoded =
+                String::from_utf8(STANDARD.decode(body.replace("\r\n", "")).unwrap()).unwrap();
+            tx.send(format!("{headers}\n{decoded}")).unwrap();
+            if headers.contains("To: drop@example.test") {
+                // Simulate a server that stores DATA but loses the acknowledgment.
+                continue;
+            }
+            io.write_all(b"250 accepted\r\n").await.unwrap();
+        }
+    });
+    assert_eq!(
+        once(pool, Uuid::new_v4(), &smtp).await.unwrap()["processed"],
+        0
+    );
+    let run = once(pool, b, &smtp).await.unwrap();
+    once(pool, b, &smtp).await.unwrap();
+    let messages: Vec<_> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
+    let subjects: Vec<_> = messages.iter().map(|m| m.lines().nth(2).unwrap()).collect();
+    assert_eq!(messages.len(), 24, "{run} {subjects:?}");
+    for (subject, detail, buyer, count) in [
+        ("Order confirmed", "USD 36.00", true, 8),
+        ("Refund issued", "refund of USD", true, 2),
+        ("Order shipped", "Tracking number: TRACK", true, 1),
+        ("Order canceled", "canceled", true, 1),
+        ("Ready for pickup", "Front desk, 12 Oak St, 9–5", true, 1),
+        ("Pickup complete", "picked up", true, 1),
+        ("New paid order", "USD 36.00", false, 8),
+        ("Low stock", "units available", false, 1),
+        ("Fulfillment overdue", "unfulfilled", false, 1),
+    ] {
+        let to = if buyer { "buyer" } else { "team" };
+        assert_eq!(
+            messages
+                .iter()
+                .filter(
+                    |m| m.contains(&format!("To: {to}@example.test\r\nSubject: {subject}\r\n"))
+                        && m.contains(detail)
+                )
+                .count(),
+            count,
+            "{subject}"
+        );
+    }
+    assert!(messages.iter().any(|m| m.contains("refund of USD 18.00")));
+    assert_eq!(once(pool, b, &smtp).await.unwrap()["processed"], 0);
+    sqlx::query("UPDATE notification_lab.email_settings SET low_stock=0")
+        .execute(admin)
+        .await
+        .unwrap();
+    assert_eq!(repo::expand_email(pool, b).await.unwrap(), 0);
+    sqlx::query("UPDATE notification_lab.email_settings SET low_stock=50")
+        .execute(admin)
+        .await
+        .unwrap();
+    assert_eq!(repo::expand_email(pool, b).await.unwrap(), 1);
+    sqlx::query("UPDATE notification_lab.email_settings SET mailbox=NULL")
+        .execute(admin)
+        .await
+        .unwrap();
+    assert_eq!(once(pool, b, &smtp).await.unwrap()["processed"], 1);
+    assert!(rx.try_recv().is_err());
+    sqlx::query("UPDATE notification_lab.email_settings SET mailbox='drop@example.test'")
+        .execute(admin)
+        .await
+        .unwrap();
+    assert_eq!(once(pool, b, &smtp).await.unwrap()["processed"], 1);
+    assert!(rx.try_recv().unwrap().contains("Low stock"));
+    assert!(repo::review(pool, b)
+        .await
+        .unwrap()
+        .iter()
+        .any(|r| r["channel"] == "email" && r["state"] == "review" && r["reason"] == "uncertain"));
+    assert_eq!(once(pool, b, &smtp).await.unwrap()["processed"], 0);
+    assert!(rx.try_recv().is_err());
+    capture.abort();
 }

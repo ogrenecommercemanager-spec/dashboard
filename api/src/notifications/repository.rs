@@ -53,13 +53,13 @@ pub struct Due {
     pub deduplicated: bool,
 }
 
-pub async fn next(tx: &mut Tx<'_>, business: Uuid) -> sqlx::Result<Option<Due>> {
+pub async fn next(tx: &mut Tx<'_>, business: Uuid, email: bool) -> sqlx::Result<Option<Due>> {
     sqlx::query_as(
         "SELECT id,channel,attempts,state='sending' AS expired,deduplicated
         FROM notification_deliveries WHERE business_id=$1 AND state IN ('pending','retry','sending')
-        AND due_at<=statement_timestamp() ORDER BY due_at,id LIMIT 1 FOR UPDATE SKIP LOCKED",
+        AND (channel='email')=$2 AND due_at<=statement_timestamp() ORDER BY due_at,id LIMIT 1 FOR UPDATE SKIP LOCKED",
     )
-    .bind(business)
+    .bind(business).bind(email)
     .fetch_optional(&mut **tx)
     .await
 }
@@ -161,4 +161,57 @@ pub async fn repair(
     .rows_affected();
     tx.commit().await?;
     Ok(n == 1)
+}
+
+pub async fn expand_email(pool: &PgPool, business: Uuid) -> sqlx::Result<u64> {
+    let mut tx = scoped(pool, business).await?;
+    // One open warning per product. Recovery re-arms the threshold.
+    let alerts = [
+        "UPDATE notification_outbox e SET resolved_at=now() WHERE business_id=$1 AND kind='low_stock'
+        AND resolved_at IS NULL AND NOT EXISTS(SELECT FROM notification_lab.low_stock a
+        WHERE a.business_id=e.business_id AND a.product_id=e.product_id)",
+        "INSERT INTO notification_outbox(business_id,product_id,kind,source_key)
+        SELECT business_id,product_id,'low_stock',product_id::text FROM notification_lab.low_stock a
+        WHERE business_id=$1 AND NOT EXISTS(SELECT FROM notification_outbox e WHERE e.business_id=$1
+        AND e.product_id=a.product_id AND e.kind='low_stock' AND e.resolved_at IS NULL)
+        LIMIT 16 ON CONFLICT DO NOTHING",
+        "INSERT INTO notification_outbox(business_id,order_id,kind,source_key)
+        SELECT business_id,order_id,'overdue',order_id::text FROM notification_lab.overdue a
+        WHERE business_id=$1 AND NOT EXISTS(SELECT FROM notification_outbox e WHERE e.business_id=$1
+        AND e.order_id=a.order_id AND e.kind='overdue') LIMIT 16 ON CONFLICT DO NOTHING",
+    ];
+    for sql in alerts {
+        sqlx::query(sql).bind(business).execute(&mut *tx).await?;
+    }
+    let n = sqlx::query(
+        "WITH picked AS (
+        SELECT id FROM notification_outbox WHERE business_id=$1 AND email_expanded_at IS NULL
+        ORDER BY created_at,id LIMIT 16 FOR UPDATE SKIP LOCKED
+        ), expanded AS (
+        UPDATE notification_outbox e SET email_expanded_at=clock_timestamp() FROM picked
+        WHERE e.id=picked.id RETURNING e.id)
+        INSERT INTO notification_deliveries(business_id,event_id,recipient,channel,destination)
+        SELECT m.business_id,m.event_id,m.recipient,'email',m.address FROM notification_lab.mail m
+        JOIN expanded x ON x.id=m.event_id WHERE m.business_id=$1 ON CONFLICT DO NOTHING",
+    )
+    .bind(business)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    tx.commit().await?;
+    Ok(n)
+}
+
+pub async fn mail(pool: &PgPool, j: &super::Job) -> sqlx::Result<Option<super::email::Mail>> {
+    let mut tx = scoped(pool, j.business).await?;
+    sqlx::query_as(
+        "SELECT m.order_id,m.kind,m.store,m.pickup,m.recipient,m.address,
+        m.tracking,m.amount_minor,m.name,m.available FROM notification_lab.mail m
+        JOIN notification_deliveries d USING(business_id,event_id,recipient)
+        WHERE d.id=$1 AND d.lease=$2 AND d.due_at>clock_timestamp() AND d.destination=m.address",
+    )
+    .bind(j.id)
+    .bind(j.lease)
+    .fetch_optional(&mut *tx)
+    .await
 }

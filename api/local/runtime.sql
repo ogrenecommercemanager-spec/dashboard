@@ -125,3 +125,4 @@ GRANT SELECT,UPDATE(shipped) ON demo_handoff TO platform_runtime;
 
 -- Local trigger privilege only. The request role cannot dispatch or inspect jobs.
 GRANT INSERT(business_id,order_id,kind,source_key) ON notification_outbox TO platform_runtime;
+GRANT INSERT ON notification_contacts TO platform_runtime;

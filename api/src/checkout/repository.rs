@@ -378,3 +378,15 @@ async fn settle_stock(tx: &mut Tx<'_>, order: Uuid) -> sqlx::Result<()> {
     sqlx::query("UPDATE fulfillment_work SET canceled_at=clock_timestamp() WHERE order_id=$1 AND canceled_at IS NULL AND EXISTS(SELECT FROM checkout_orders WHERE order_id=$1 AND shipped IS NOT TRUE AND ($2 OR restocked=quantity))").bind(order).bind(full).execute(&mut **tx).await?;
     Ok(())
 }
+
+pub(super) async fn capture_contact(tx: &mut Tx<'_>, order: Uuid, email: &str) -> sqlx::Result<()> {
+    sqlx::query(
+        "INSERT INTO notification_contacts(business_id,order_id,email)
+ SELECT business_id,order_id,$2 FROM checkout_orders WHERE order_id=$1 ON CONFLICT DO NOTHING",
+    )
+    .bind(order)
+    .bind(email)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}

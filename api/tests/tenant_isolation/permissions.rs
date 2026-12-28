@@ -40,6 +40,7 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
         "invitations",
         "memberships",
         "merchant_transfers",
+        "notification_contacts",
         "notification_deliveries",
         "notification_history",
         "notification_outbox",
@@ -85,6 +86,7 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
         for (name, read, insert, update, reference) in columns {
             let column = name.as_str();
             let may_insert = match table.as_str() {
+                "notification_contacts" => true,
                 "notification_outbox" => {
                     matches!(column, "business_id" | "order_id" | "kind" | "source_key")
                 }

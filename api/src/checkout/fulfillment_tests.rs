@@ -57,7 +57,7 @@ async fn submit(
 async fn payment(pool: &PgPool, order: Uuid, amount: i32, refunds: &[(String, i32)]) {
     let intent = format!("pi_{}", order.simple());
     let s: Value = json!({"object":"checkout.session","livemode":false,"mode":"payment","currency":"usd",
-        "amount_total":amount,"client_reference_id":order.to_string(),"status":"complete","payment_status":"paid",
+        "customer_details":{"email":"buyer@example.test"},"amount_total":amount,"client_reference_id":order.to_string(),"status":"complete","payment_status":"paid",
         "payment_intent":intent,"id":format!("cs_test_{}",order.simple())});
     let payment = Payment {
         account: "acct_Fixture",
@@ -87,7 +87,7 @@ async fn paid_handoff(admin: PgPool) {
         INSERT INTO checkout_offers(business_id,product_id,stock,discount,shipping,tax)
           SELECT business_id,id,50,0,0,0 FROM products;
         INSERT INTO orders(id,business_id,actor_id,request_id,idempotency_key)
-          SELECT gen_random_uuid(),business_id,user_id,gen_random_uuid(),gen_random_uuid() FROM memberships,generate_series(1,8)
+          SELECT gen_random_uuid(),business_id,user_id,gen_random_uuid(),gen_random_uuid() FROM memberships,generate_series(1,9)
           WHERE role='owner' AND business_id='10000000-0000-4000-8000-000000000001';
         INSERT INTO order_items(business_id,order_id,product_id,name,slug,quantity,unit_price_minor,currency)
           SELECT business_id,o.id,p.id,p.name,p.slug,2,1800,'USD' FROM orders o JOIN products p USING(business_id);
@@ -169,6 +169,7 @@ async fn paid_handoff(admin: PgPool) {
     .await
     .unwrap();
     submit(&pool, ids[5], ship, 2, "TRACK", 409).await;
+    submit(&pool, ids[8], ready, 2, "", 200).await;
     sqlx::query("UPDATE memberships SET status='revoked' WHERE role='employee'")
         .execute(&admin)
         .await

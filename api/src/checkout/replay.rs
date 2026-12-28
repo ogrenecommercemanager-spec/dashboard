@@ -122,6 +122,14 @@ impl Payment<'_> {
             repo::paid(&mut tx, self.order, self.intent, self.event)
                 .await
                 .map_err(db)?;
+            if let Some(email) = s["customer_details"]["email"]
+                .as_str()
+                .filter(|address| crate::notifications::email::local_address(address))
+            {
+                repo::capture_contact(&mut tx, self.order, email)
+                    .await
+                    .map_err(db)?;
+            }
         }
         if !repo::entry(
             &mut tx,

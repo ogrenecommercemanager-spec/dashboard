@@ -1,4 +1,5 @@
-//! Local one-shot notification worker. No external delivery adapter is enabled.
+//! Local one-shot notification worker. SMTP is limited to a local test inbox.
+pub(crate) mod email;
 mod repository;
 use serde_json::{json, Value};
 use sqlx::PgPool;
@@ -15,7 +16,6 @@ struct Job {
     safe_retry: bool,
 }
 
-#[allow(dead_code)] // Future adapters must classify definite and uncertain failures separately.
 #[derive(Clone, Copy)]
 enum Outcome {
     Accepted,
@@ -25,6 +25,9 @@ enum Outcome {
 }
 
 trait Adapter {
+    fn is_email(&self) -> bool {
+        false
+    }
     fn honors_key(&self, channel: &str) -> bool;
     async fn send(&self, job: &Job) -> Outcome;
 }
@@ -51,7 +54,7 @@ enum Claim {
 }
 async fn claim(pool: &PgPool, business: Uuid, adapter: &impl Adapter) -> sqlx::Result<Claim> {
     let mut tx = repository::scoped(pool, business).await?;
-    let Some(row) = repository::next(&mut tx, business).await? else {
+    let Some(row) = repository::next(&mut tx, business, adapter.is_email()).await? else {
         return Ok(Claim::Idle);
     };
     let safe_retry = adapter.honors_key(&row.channel);
@@ -95,12 +98,16 @@ async fn deliver(pool: &PgPool, job: Job, adapter: &impl Adapter) -> sqlx::Resul
         ),
     };
     let saved = repository::finish(pool, &job, state, reason, delay).await?;
-    tracing::info!(delivery=%job.id,attempt=job.attempt,channel=job.channel,state,saved,"notification simulation");
+    tracing::info!(delivery=%job.id,attempt=job.attempt,channel=job.channel,state,saved,"notification delivery");
     Ok(saved)
 }
 
 async fn once(pool: &PgPool, business: Uuid, adapter: &impl Adapter) -> sqlx::Result<Value> {
-    let expanded = repository::expand(pool, business).await?;
+    let expanded = if adapter.is_email() {
+        repository::expand_email(pool, business).await?
+    } else {
+        repository::expand(pool, business).await?
+    };
     let mut processed = 0;
     let mut stale = 0;
     for _ in 0..32 {
@@ -115,7 +122,9 @@ async fn once(pool: &PgPool, business: Uuid, adapter: &impl Adapter) -> sqlx::Re
         }
         processed += 1;
     }
-    Ok(json!({"simulation":true,"created":expanded,"processed":processed,"stale":stale}))
+    Ok(
+        json!({"simulation":!adapter.is_email(),"created":expanded,"processed":processed,"stale":stale}),
+    )
 }
 
 pub async fn command(pool: &PgPool, args: &[String]) -> Result<Value, Box<dyn std::error::Error>> {
@@ -123,8 +132,11 @@ pub async fn command(pool: &PgPool, args: &[String]) -> Result<Value, Box<dyn st
         return Err("Dedicated notification_worker login required".into());
     }
     let args = args.iter().map(String::as_str).collect::<Vec<_>>();
-    let usage = "Expected notify-once BUSINESS, notify-review BUSINESS or notify-repair BUSINESS DELIVERY CYCLE sent|not-sent TICKET";
+    let usage = "Expected email-once BUSINESS or notify-once BUSINESS, notify-review BUSINESS or notify-repair BUSINESS DELIVERY CYCLE sent|not-sent TICKET";
     match args.as_slice() {
+        ["email-once", business] => {
+            Ok(once(pool, business.parse()?, &email::Smtp { pool, port: 1025 }).await?)
+        }
         ["notify-once", business] => Ok(once(pool, business.parse()?, &Simulation(pool)).await?),
         ["notify-review", business] => {
             Ok(json!(repository::review(pool, business.parse()?).await?))
