@@ -7,19 +7,136 @@ h1{font:3rem Georgia;margin:.5rem 0}strong{font-size:1.5rem}
 span{float:right;padding:.35rem .8rem;background:#d8ead9;border-radius:2rem}
 span[data-out=true]{background:#f2dec9}
 </style>
-<main><small>HANDPOURED CANDLES</small><h1>Loading…</h1><strong></strong><span role="status"></span></main>
+<style>
+button,input{font:inherit;border:1px solid #748577;border-radius:.4rem;padding:.65rem}
+button{background:#233f33;color:white;cursor:pointer}
+button:disabled{opacity:.55;cursor:wait}
+input{width:4rem;background:transparent;color:inherit}
+form{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+section{margin-top:1.8rem;border-top:1px solid #b7bcac;padding-top:1.3rem}
+dl{display:grid;grid-template-columns:1fr auto;gap:.65rem;font-variant-numeric:tabular-nums}
+dd{text-align:right;margin:0}
+dt:last-of-type,dd:last-of-type{font-weight:bold;padding-block:.75rem;border-top:1px solid #b7bcac}
+#notice:not(:empty){background:#f5e4c7;padding:1rem;line-height:1.45;border-radius:.4rem}
+[hidden]{display:none}
+</style>
+<main>
+  <small>HANDPOURED CANDLES</small><h1>Loading…</h1><strong></strong><span role="status"></span>
+  <section hidden>
+    <form><label>Quantity <input type="number" value="1" min="1" max="2147483647" required></label>
+      <button>Add to cart</button></form>
+    <p role="alert" id="notice"></p>
+    <div hidden id="review">
+      <h2>Your cart</h2>
+      <dl></dl>
+      <button id="approve">Confirm order draft</button>
+      <p><small>This saves a draft. No payment will be taken.</small></p>
+    </div>
+    <p id="result" aria-live="polite"></p>
+  </section>
+</main>
 <script type="module">
-import { getPublicProduct } from '/client.js'
-const title = document.querySelector('h1')
+import { getPublicProduct, reviewCart, confirmCart } from '/client.js'
+const $ = selector => document.querySelector(selector)
+const store = location.hash === '#birch' ? 'birch' : 'cedar'
+const sku = 'CANDLE'
+const storage = 'pending-draft:' + store + ':' + sku
+const usd = amount => new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(amount/100)
+const quantity = $('input'), approve = $('#approve'), notice = $('#notice')
+let product, quote, pending
+function busy(value) {
+  quantity.disabled = $('form button').disabled = value || !!pending
+  approve.disabled = value
+}
+function show(review,changed,oldTotal) {
+  const subtotal = review.quantity * review.unit_price_minor
+  const total = subtotal - review.discount + review.shipping + review.tax
+  if (review.store !== store || review.sku !== sku || review.currency !== 'USD' ||
+      subtotal !== review.subtotal || total !== review.total || review.quantity !== quantity.valueAsNumber) {
+    throw new Error('Inconsistent review')
+  }
+  quote = review
+  $('h1').textContent = quote.name
+  $('strong').textContent = usd(quote.unit_price_minor)
+  $('dl').replaceChildren()
+  for (const [label,value] of [
+    [quote.quantity + ' × ' + quote.name,usd(subtotal)],['Discount','−'+usd(quote.discount)],
+    ['Shipping',usd(quote.shipping)],['Test tax',usd(quote.tax)],['Total',usd(total)]
+  ]) {
+    const term=document.createElement('dt'), amount=document.createElement('dd')
+    term.textContent=label
+    amount.textContent=value
+    $('dl').append(term,amount)
+  }
+  notice.textContent = changed ? 'Your order details changed. Review the updated prices and confirm again.' : ''
+  if (changed && oldTotal != null && oldTotal !== total) {
+    notice.textContent='Your total changed from '+usd(oldTotal)+' to '+usd(total)+'. Review the updated prices before confirming.'
+  }
+  approve.textContent = pending ? 'Retry confirmation' : changed ? 'Accept updated prices' : 'Confirm order draft'
+  $('#review').hidden=false
+  $('form button').textContent='Update cart'
+}
+function clearReview() {
+  quote=undefined
+  $('#review').hidden=true
+  notice.textContent=''
+}
+async function update(changed=false) {
+  const oldTotal = quote?.total
+  const previous = quote?.unit_price_minor ?? product?.unit_price_minor
+  clearReview()
+  busy(true)
+  try {
+    const next=await reviewCart({store,sku,quantity:quantity.valueAsNumber})
+    show(next,changed || previous !== next.unit_price_minor,oldTotal)
+  } catch (err) {
+    notice.textContent=err.code==='INSUFFICIENT_STOCK' ? 'Not enough stock. Choose a smaller quantity.' :
+      'We could not verify this cart. Check availability and try again.'
+  } finally { busy(false) }
+}
+quantity.oninput=clearReview
+$('form').onsubmit=event=>{event.preventDefault();void update()}
+approve.onclick=async()=>{
+  if (!quote || approve.disabled) return
+  busy(true)
+  try {
+    pending ??= {key:crypto.randomUUID(),quote}
+    sessionStorage.setItem(storage,JSON.stringify(pending))
+    const draft=await confirmCart(pending.key,pending.quote)
+    sessionStorage.removeItem(storage)
+    pending=undefined
+    clearReview()
+    $('form').hidden=true
+    $('#result').textContent='Draft saved for '+usd(draft.total)+'. No payment taken.'
+  } catch (err) {
+    if (['PRICE_CHANGED','INSUFFICIENT_STOCK','INVALID_OFFER','PRODUCT_UNAVAILABLE'].includes(err.code)) {
+      sessionStorage.removeItem(storage)
+      pending=undefined
+      await update(true)
+    } else {
+      notice.textContent='Could not confirm the result. Retry the same draft to avoid duplicates.'
+      approve.textContent='Retry confirmation'
+    }
+  } finally {busy(false)}
+}
 try {
-  const product = await getPublicProduct(location.hash === '#birch' ? 'birch' : 'cedar', 'CANDLE')
-  title.textContent = product.name
-  document.querySelector('strong').textContent = new Intl.NumberFormat('en-US',
-    {style:'currency',currency:product.currency}).format(product.unit_price_minor / 100)
-  const badge = document.querySelector('span')
-  badge.dataset.out = String(!product.in_stock)
-  badge.textContent = product.in_stock ? 'In stock' : 'Out of stock'
+  pending=JSON.parse(sessionStorage.getItem(storage))
+  if (pending) {
+    quantity.value=pending.quote.quantity
+    $('section').hidden=false
+    show(pending.quote,false)
+    notice.textContent='A previous confirmation is unresolved. Retry to check it.'
+    busy(false)
+  } else {
+    product=await getPublicProduct(store,sku)
+    $('h1').textContent=product.name
+    $('strong').textContent=usd(product.unit_price_minor)
+    $('span').dataset.out=String(!product.in_stock)
+    $('span').textContent=product.in_stock ? 'In stock' : 'Out of stock'
+    $('section').hidden=!product.in_stock
+  }
 } catch {
-  title.textContent = 'Product unavailable'
+  $('h1').textContent='Product unavailable'
+  $('section').hidden=true
 }
 </script></html>

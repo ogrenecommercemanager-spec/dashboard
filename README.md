@@ -24,6 +24,7 @@ Compose runs migrations and fixture setup before starting the API as platform_ru
 - [PRD 02 closeout and verification](docs/prd-02-closeout.md)
 - [How OEM works after PRDs 1 and 2](docs/prd-01-02-guide.md)
 - [PRD 03 handoff](docs/prd-03-handoff.md)
+- [PRD 05 closeout](docs/prd-05-closeout.md) · [Tabled catalog work](docs/prd-05-tabled-items.md) · [PRD 06 handoff](docs/prd-06-handoff.md)
 
 ## API development and storefront routing
 

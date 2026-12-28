@@ -18,9 +18,60 @@ seen = set()
 covered = set()
 
 
+def check_fulfillment(port, orders):
+    validate_policy()
+    template = ORDERS + "/{id}/fulfillment"
+    def path(order):
+        return template.replace("{id}", order)
+    ship = dict(status="shipped", quantity=2, tracking="DEMO")
+    for method, data in [("GET",None),("POST",ship)]:
+        check(port,method,path(orders[0]),401,data,token=None)
+        check(port,method,path(orders[0]),403,data,token="b")
+        check(port,method,path(orders[0]),404,data,token="b",business=B)
+        check(port,method,path("invalid"),400,data)
+    for i, state in enumerate(["blocked","cancelled","cancelled","picked_up","shipped","blocked","pending","pending"]):
+        assert check(port,"GET",path(orders[i]),200)[0]["status"] == state
+    check(port,"POST",path(orders[6]),400,dict(ship,tracking=""))
+    check(port,"POST",path(orders[0]),409,ship)
+    check(port,"POST",path(orders[4]),200,dict(ship,tracking="TRACK",quantity=1))
+    for method, op in SPEC["paths"][template].items():
+        assert {code for p,m,code in covered if p == template and m == method} == set(op["responses"]) - {"500"}
+
+
 def check_storefront(port):
     # The two published variants exist only in the SQLx storefront fixture.
     validate_policy()
+    inventory = PRODUCTS + "/40000000-0000-4000-8000-000000000001/inventory"
+    initial = check(port, "GET", inventory, 200)[0]
+    edit = dict(initial, delta=1)
+    for method, data in [("GET", None), ("PATCH", edit)]:
+        check(port, method, inventory, 401, data, token=None)
+        check(port, method, inventory, 403, data, token="b")
+        check(port, method, inventory, 404, data, token="b", business=B)
+        check(port, method, inventory.replace("40000000", "invalid"), 400, data)
+    check(port, "PATCH", inventory, 400, dict(initial, delta=0))
+    changed = check(port, "PATCH", inventory, 200, edit)[0]
+    check(port, "PATCH", inventory, 409, edit)
+    restored = check(port, "PATCH", inventory, 200, dict(changed, delta=-1))[0]
+    assert restored["available"] == initial["available"] and restored["version"] != initial["version"]
+    template = PRODUCTS + "/{id}/inventory"
+    for method, op in SPEC["paths"][template].items():
+        assert {code for p, m, code in covered if p == template and m == method} == set(op["responses"]) - {"500"}
+    guest = dict(token=None, business=None)
+    item = dict(store="cedar", sku="CANDLE", quantity=1)
+    review = check(port, "POST", "/v1/cart", 200, item, **guest)[0]
+    check(port, "POST", "/v1/cart", 400, dict(item, quantity=0), **guest)
+    check(port, "POST", "/v1/cart", 404, dict(item, store="unknown"), **guest)
+    check(port, "POST", "/v1/cart", 409, dict(item, quantity=2), **guest)
+    path = "/v1/cart/drafts"
+    key = str(uuid4())
+    check(port, "POST", path, 400, review, **guest)
+    check(port, "POST", path, 404, dict(review, store="unknown"), key=key, **guest)
+    check(port, "POST", path, 409, dict(review, total=review["total"]-1), key=key, **guest)
+    saved = check(port, "POST", path, 201, review, key=key, **guest)[0]
+    assert saved == check(port, "POST", path, 201, review, key=key, **guest)[0]
+    for template in ("/v1/cart",path):
+        assert {code for p, _, code in covered if p == template} == set(SPEC["paths"][template]["post"]["responses"]) - {"500"}
     path = "/v1/storefront/product"
     for query, status in [("store=cedar&sku=CANDLE", 200), ("store=birch&sku=CANDLE", 200),
                           ("store=cedar", 400), ("store=missing&sku=CANDLE", 404)]:
@@ -59,6 +110,10 @@ def check(port, method, path, expected, data=None, *, business=A, token="a", key
             template = "/v1/memberships/{id}"
         elif path.startswith("/v1/agent-grants/"):
             template = AGENT[1]
+        elif path.startswith("/v1/products/") and path.endswith("/inventory"):
+            template = PRODUCTS + "/{id}/inventory"
+        elif path.startswith("/v1/orders/") and path.endswith("/fulfillment"):
+            template = ORDERS + "/{id}/fulfillment"
         elif method == "PATCH":
             template = PRODUCTS + "/{id}"
         op = SPEC["paths"].get(template, {}).get(method.lower())
@@ -129,6 +184,8 @@ def route_matrix(port, accounts, product, issued, worker, manager, member):
     item = product["id"]
     order = dict(items=[dict(product_id=item, quantity=1)])
     payloads = {
+        "recordFulfillment": dict(status="shipped",tracking="DEMO-1042",quantity=1),
+        "adjustInventory": {"version": str(uuid4()), "available": 1, "delta": 1},
         "scheduleMonthly": dict(revision=0, trial_revision=0),
         "extendTrial": dict(revision=1, days=1),
         "sendMerchantTransfer": dict(request_id=str(uuid4()),cents=200,reason="Test adjustment"),
@@ -148,7 +205,7 @@ def route_matrix(port, accounts, product, issued, worker, manager, member):
         "saveAgentDraft": dict(product_id=item, description="Sample"),
         "appointOwner": dict(membership_id=member, action="transfer"),
     }
-    ids = {"updateProduct": item, "changeRole": member, "removeMember": member,
+    ids = {"getFulfillment": item, "recordFulfillment": item, "getInventory": item, "adjustInventory": item, "updateProduct": item, "changeRole": member, "removeMember": member,
            "revokeAgent": issued["id"]}
     scoped_cases = []
     for route, rule in ROUTES.items():
@@ -456,8 +513,23 @@ def owners(port):
     print(f"Verified {len(seen)} owner-mode responses including foreign reads and writes")
 
 
+def check_push_preferences(port):
+    path = "/v1/notifications/ios"
+    # Compose seeds a disabled pairing for owner A in api/local/contract_device.sql.
+    off = {"device": "90000000-0000-4000-8000-000000000001",
+           "orders": False, "fulfillment": False, "management": False}
+    check(port, "POST", path, 401, off, token=None)
+    check(port, "POST", path, 400, {**off, "device": "invalid"})
+    check(port, "POST", path, 403, off, token="b", business=B)
+    check(port, "POST", path, 403, {**off, "device": str(uuid4())})
+    for choices in ({**off, "orders": True, "fulfillment": True}, off):
+        saved, _ = check(port, "POST", path, 200, choices)
+        assert saved == choices
+
+
 def run(port):
     validate(SPEC)
+    check_push_preferences(port)
     for method, path in [("GET", PRODUCTS), ("POST", PRODUCTS),
                          ("PATCH", PRODUCTS + "/" + str(uuid4())), ("POST", ORDERS)]:
         check(port, method, path, 401, {}, token=None)
@@ -510,7 +582,7 @@ def run(port):
     check(port, "POST", ORDERS, 201, draft, key=key)
     draft["items"][0]["quantity"] = 2
     check(port, "POST", ORDERS, 409, draft, key=key)
-    expected = {(path, method, status) for path, ops in SPEC["paths"].items() if path != "/v1/storefront/product" and path not in OWNER + TEAM + MEMBERS + AGENT + ("/v1/ownership", "/v1/pricing", "/v1/checkout", "/v1/refunds", "/v1/statements", "/v1/merchant-transfers", "/v1/checkout/webhooks", "/v1/billing/webhooks", "/v1/billing/setup", "/v1/billing/monthly", "/v1/trial/extensions", "/v1/stripe/status", "/v1/stripe/onboarding-link", "/v1/payments/webhooks")
+    expected = {(path, method, status) for path, ops in SPEC["paths"].items() if path not in ("/v1/orders/{id}/fulfillment", "/v1/cart", "/v1/cart/drafts", "/v1/storefront/product", "/v1/products/{id}/inventory") and path not in OWNER + TEAM + MEMBERS + AGENT + ("/v1/ownership", "/v1/pricing", "/v1/checkout", "/v1/refunds", "/v1/statements", "/v1/merchant-transfers", "/v1/checkout/webhooks", "/v1/billing/webhooks", "/v1/billing/setup", "/v1/billing/monthly", "/v1/trial/extensions", "/v1/stripe/status", "/v1/stripe/onboarding-link", "/v1/payments/webhooks")
                 for method, op in ops.items() for status in op["responses"] if status != "500"}
     assert expected <= covered, expected - covered
     print(f"Verified {len(seen)} responses and {len(covered)} documented operation/status pairs")

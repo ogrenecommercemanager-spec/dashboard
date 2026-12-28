@@ -23,38 +23,15 @@ pub async fn run(pool: &PgPool) -> Result<Value, Box<dyn std::error::Error>> {
         if !identifier(&account, "acct_") {
             return Err("Invalid scope".into());
         }
-        for q in repo::candidates(pool, &account, full).await? {
-            if std::env::var_os("OEM_EXPIRY_ONLY").is_some() && (q.paid || q.fresh) {
-                continue;
-            }
-            if !q.paid {
-                if q.session_id.is_none() {
-                    alerts.push(format!("unbound:{}", q.order_id));
-                    continue;
-                }
-                let Ok(s) = service::recover_session(pool, &q).await else {
-                    alerts.push(format!("unverified:{}", q.order_id));
-                    continue;
-                };
-                if s["status"] == "open" || s["status"] == "expired" {
-                    continue;
-                }
-                let event = json!({"id":format!("evt_recovery{}",q.order_id.simple()),"object":"event","type":"checkout.session.completed","account":account,"livemode":false,"data":{"object":s}});
-                let mut tx = repo::scoped(pool, &account).await?;
-                if replay::purchase(pool, &event).await.is_err()
-                    || !repo::load(&mut tx, q.order_id)
-                        .await?
-                        .is_some_and(|r| r.paid)
-                {
-                    alerts.push(format!("unconfirmed:{}", q.order_id));
-                    continue;
-                }
-                repaired += 1;
-            }
-            if repo::queue(pool, &account, q.order_id).await? {
-                repaired += 1
-            }
-        }
+        repaired += orders(
+            pool,
+            &account,
+            full,
+            std::env::var_os("OEM_EXPIRY_ONLY").is_some(),
+            &service::Stripe,
+            &mut alerts,
+        )
+        .await?;
     }
     if !customer.is_empty() && std::env::var_os("OEM_EXPIRY_ONLY").is_none() {
         if !identifier(&customer, "cus_") {
@@ -129,4 +106,51 @@ pub async fn run(pool: &PgPool) -> Result<Value, Box<dyn std::error::Error>> {
     alerts.sort();
     alerts.dedup();
     Ok(json!({"repairs":repaired,"critical":alerts}))
+}
+
+pub(super) async fn orders(
+    pool: &PgPool,
+    account: &str,
+    full: bool,
+    expiry_only: bool,
+    provider: &impl service::Sessions,
+    alerts: &mut Vec<String>,
+) -> sqlx::Result<i32> {
+    let mut repaired = 0;
+    for q in repo::candidates(pool, account, full).await? {
+        if expiry_only && (q.paid || q.fresh) {
+            continue;
+        }
+        if !q.paid {
+            if q.session_id.is_none() {
+                alerts.push(format!("unbound:{}", q.order_id));
+                continue;
+            }
+            let Ok(s) = service::recover_session(pool, &q, provider).await else {
+                alerts.push(format!("unverified:{}", q.order_id));
+                continue;
+            };
+            if s["status"] == "open" || s["status"] == "expired" {
+                continue;
+            }
+            let event = json!({"id":format!("evt_recovery{}",q.order_id.simple()),"object":"event","type":"checkout.session.completed","account":account,"livemode":false,"data":{"object":s}});
+            // Replay needs its own transaction. Do not pin a second pooled
+            // connection while waiting for it.
+            let recorded = replay::purchase(pool, &event).await.is_ok();
+            let mut tx = repo::scoped(pool, account).await?;
+            if !recorded
+                || !repo::load(&mut tx, q.order_id)
+                    .await?
+                    .is_some_and(|r| r.paid)
+            {
+                alerts.push(format!("unconfirmed:{}", q.order_id));
+                continue;
+            }
+            repaired += 1;
+        }
+        if repo::queue(pool, account, q.order_id).await? {
+            repaired += 1
+        }
+    }
+    Ok(repaired)
 }

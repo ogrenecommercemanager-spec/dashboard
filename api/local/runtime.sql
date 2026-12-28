@@ -68,15 +68,62 @@ GRANT INSERT(units) ON refund_requests TO platform_runtime;
 GRANT SELECT ON product_variants TO platform_runtime;
 -- Local fixture only. This bootstrap-owned view deliberately exposes just
 -- published fields for two fixed synthetic stores to anonymous reads.
-CREATE OR REPLACE VIEW demo_public_products WITH (security_barrier=true) AS
- SELECT s.store,v.sku,p.name,p.unit_price_minor,p.currency,
-        f.stock > coalesce((SELECT sum(c.quantity-c.restocked)
+CREATE OR REPLACE VIEW demo_listing_source WITH (security_barrier=true) AS
+ SELECT s.store,v.business_id,v.product_id,v.sku,p.name,p.slug,p.unit_price_minor,p.currency,f.discount,f.shipping,f.tax,
+        f.stock - coalesce((SELECT sum(c.quantity-c.restocked)
           FROM checkout_orders c WHERE c.business_id=v.business_id
-          AND c.product_id=v.product_id AND c.released_at IS NULL),0) AS in_stock
+          AND c.product_id=v.product_id AND c.released_at IS NULL),0) AS available
  FROM (VALUES ('cedar','10000000-0000-4000-8000-000000000001'::uuid),
               ('birch','10000000-0000-4000-8000-000000000002'::uuid)) s(store,business_id)
  JOIN product_variants v USING(business_id)
  JOIN checkout_offers f USING(business_id,product_id)
  JOIN products p ON p.business_id=v.business_id AND p.id=v.product_id
  WHERE v.published AND p.unit_price_minor>0 AND p.currency='USD';
+CREATE OR REPLACE VIEW demo_cart_offers WITH (security_barrier=true) AS
+ SELECT * FROM demo_listing_source
+ WHERE business_id=nullif(current_setting('app.cart_business',true),'')::uuid;
+GRANT SELECT ON demo_cart_offers TO platform_runtime;
+CREATE OR REPLACE VIEW demo_public_products WITH (security_barrier=true) AS
+ SELECT store,sku,name,unit_price_minor,currency,available>0 AS in_stock FROM demo_listing_source;
 GRANT SELECT ON demo_public_products TO platform_runtime;
+
+GRANT UPDATE(stock) ON checkout_offers TO platform_runtime;
+GRANT SELECT, INSERT(business_id,product_id,actor_id,request_id,before_stock,after_stock,version)
+ ON inventory_movements TO platform_runtime;
+
+GRANT SELECT, INSERT(business_id,order_id,actor_id,request_id,status,quantity,tracking)
+ ON fulfillments TO platform_runtime;
+
+-- Local-only projections. Explicit member and order predicates apply even
+-- when the fixture bootstrap owner reads tables with forced row policies.
+CREATE OR REPLACE VIEW demo_fulfillment_source WITH (security_barrier=true) AS
+ SELECT c.business_id,c.order_id,i.name AS product,c.quantity-c.restocked AS remaining,
+    c.shipped,c.released_at IS NOT NULL OR w.canceled_at IS NOT NULL AS cancelled,
+    EXISTS(SELECT FROM payment_ledger l WHERE l.order_id=c.order_id
+        AND l.scope=c.account AND l.action='capture' AND l.provider_id=c.paid_intent
+        AND l.amount_minor=c.merchandise::bigint+c.shipping+c.tax) AS captured,
+    coalesce((SELECT sum(amount_minor) FROM payment_ledger l WHERE l.order_id=c.order_id),0) AS balance,
+    EXISTS(SELECT FROM refund_requests r WHERE r.order_id=c.order_id AND r.refund_id IS NULL) AS refund_pending,
+    EXISTS(SELECT FROM payment_exceptions e WHERE e.order_id=c.order_id AND
+      (e.kind='lost' OR (e.kind='open' AND NOT EXISTS(SELECT FROM payment_exceptions x
+       WHERE x.account=e.account AND x.reference=e.reference AND x.kind='won')))) AS disputed
+ FROM checkout_orders c
+ JOIN order_items i USING(business_id,order_id,product_id)
+ LEFT JOIN fulfillment_work w USING(business_id,order_id)
+ WHERE fulfillment_member(c.business_id)
+   AND c.order_id=nullif(current_setting('app.fulfillment_order',true),'')::uuid;
+GRANT SELECT ON demo_fulfillment_source TO platform_runtime;
+
+-- Keep payment identifiers and refund privileges out of the staff path.
+CREATE OR REPLACE VIEW demo_handoff WITH (security_barrier=true) AS
+ SELECT business_id,order_id,shipped FROM checkout_orders c
+ WHERE c.shipped IS FALSE AND fulfillment_member(c.business_id)
+ AND c.order_id=nullif(current_setting('app.fulfillment_order',true),'')::uuid
+ AND EXISTS(SELECT FROM fulfillments f WHERE f.order_id=c.order_id
+    AND f.actor_id=pricing_actor() AND f.status IN ('shipped','picked_up'));
+GRANT SELECT,UPDATE(shipped) ON demo_handoff TO platform_runtime;
+
+-- Local trigger privilege only. The request role cannot dispatch or inspect jobs.
+GRANT INSERT(business_id,order_id,kind,source_key) ON notification_outbox TO platform_runtime;
+GRANT INSERT ON notification_contacts TO platform_runtime;
+GRANT SELECT(id,business_id),UPDATE(orders,fulfillment,management) ON notification_devices TO platform_runtime;

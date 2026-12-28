@@ -55,14 +55,24 @@ impl Quote {
     }
 }
 fn quote(i: &repo::Item, order_id: Uuid, account: String) -> ApiResult<Quote> {
-    let net = i64::from(i.price) * i64::from(i.quantity) - i64::from(i.discount);
-    let total = net + i64::from(i.shipping) + i64::from(i.tax);
-    if i.quantity <= 0
-        || i64::from(i.quantity) > i.available
-        || net <= 0
-        || !(50..=99_999_999).contains(&total)
-        || !(0..=10000).contains(&i.rate)
-    {
+    let (subtotal, _) = crate::cart::totals(i.price, i.quantity, i.discount, i.shipping, i.tax)
+        .ok_or_else(blocked)?;
+    // A legacy offer has no variant. A storefront offer requires the entire
+    // approved breakdown, even when different components cancel each other out.
+    match (&i.review, &i.variant, i.published) {
+        (None, None, None) => {}
+        (Some(review), Some(sku), Some(true))
+            if review.matches_offer(
+                sku,
+                &i.name,
+                i.price,
+                i.quantity,
+                [i.discount, i.shipping, i.tax],
+            ) => {}
+        _ => return Err(blocked()),
+    }
+    let net = i64::from(subtotal - i.discount);
+    if i64::from(i.quantity) > i.available || !(0..=10000).contains(&i.rate) {
         return Err(blocked());
     }
     // Round once on the discounted order, half cents up.
@@ -95,11 +105,33 @@ pub(super) fn matches(q: &Quote, s: &Value) -> bool {
         && s["amount_total"] == q.total()
         && s["client_reference_id"] == q.order_id.to_string()
 }
+pub(super) trait Sessions {
+    fn origin(&self) -> Option<String>;
+    async fn request(&self, args: &[&str]) -> Option<Value>;
+}
+
+pub(super) struct Stripe;
+impl Sessions for Stripe {
+    fn origin(&self) -> Option<String> {
+        std::env::var("OEM_DASHBOARD_ORIGIN").ok()
+    }
+    async fn request(&self, args: &[&str]) -> Option<Value> {
+        sandbox(&[], args).await
+    }
+}
+
 pub(super) async fn session(q: &Quote) -> ApiResult<Value> {
+    if q.session_id.is_none() {
+        return Err(unavailable());
+    }
+    fetch(q, &Stripe).await
+}
+
+async fn fetch(q: &Quote, provider: &impl Sessions) -> ApiResult<Value> {
     let mut args = if let Some(id) = &q.session_id {
         vec!["get".to_owned(), format!("/v1/checkout/sessions/{id}")]
     } else {
-        let origin = std::env::var("OEM_DASHBOARD_ORIGIN").map_err(|_| unavailable())?;
+        let origin = provider.origin().ok_or_else(unavailable)?;
         origin
             .strip_prefix("http://127.0.0.1:")
             .and_then(|p| p.parse::<u16>().ok())
@@ -145,37 +177,26 @@ pub(super) async fn session(q: &Quote) -> ApiResult<Value> {
         a
     };
     args.extend(["--stripe-account".into(), q.account.clone()]);
-    let s = sandbox(&[], &args.iter().map(String::as_str).collect::<Vec<_>>())
+    let s = provider
+        .request(&args.iter().map(String::as_str).collect::<Vec<_>>())
         .await
         .ok_or_else(unavailable)?;
     if !matches(q, &s) || q.session_id.as_ref().is_some_and(|id| s["id"] != *id) {
         return Err(unavailable());
     }
-    if q.session_id.is_none() {
-        // A repeated creation key can return a stale, cached open session.
-        let sid = s["id"]
-            .as_str()
-            .filter(|v| v.starts_with("cs_test_"))
-            .ok_or_else(unavailable)?;
-        let current = sandbox(
-            &[],
-            &[
-                "get",
-                &format!("/v1/checkout/sessions/{sid}"),
-                "--stripe-account",
-                &q.account,
-            ],
-        )
-        .await
-        .ok_or_else(unavailable)?;
-        if !matches(q, &current) || current["id"] != sid {
-            return Err(unavailable());
-        }
-        return Ok(current);
-    }
     Ok(s)
 }
+
 pub(super) async fn start(pool: &PgPool, c: &Context, input: super::Input) -> ApiResult<Value> {
+    start_with(pool, c, input, &Stripe).await
+}
+
+async fn start_with(
+    pool: &PgPool,
+    c: &Context,
+    input: super::Input,
+    provider: &impl Sessions,
+) -> ApiResult<Value> {
     let id = input.order_id;
     let mut tx = repo::owner(pool, c)
         .await
@@ -203,11 +224,9 @@ pub(super) async fn start(pool: &PgPool, c: &Context, input: super::Input) -> Ap
             return Err(blocked());
         }
         let (shipped, total) = match (input.shipped, input.sellable_total) {
-            (Some(value), None)
-                if q.shipped.is_none()
-                    || q.shipped == Some(value)
-                    || (value && q.refunded < q.total() && q.restocked < q.quantity) =>
-            {
+            // Keep historical classification and exact replays. New handoffs
+            // must use the audited fulfillment operation.
+            (Some(value), None) if q.shipped.is_none() || q.shipped == Some(value) => {
                 (value, q.restocked)
             }
             (None, Some(n))
@@ -241,7 +260,7 @@ pub(super) async fn start(pool: &PgPool, c: &Context, input: super::Input) -> Ap
         .await
         .map_err(db)?
         .ok_or_else(blocked)?;
-    let q = if let Some(q) = existing {
+    let mut q = if let Some(q) = existing {
         q
     } else {
         let item = repo::item(&mut tx, c.business, id)
@@ -257,40 +276,45 @@ pub(super) async fn start(pool: &PgPool, c: &Context, input: super::Input) -> Ap
     if q.account != account || q.released {
         return Err(blocked());
     }
-    if !q.fresh {
-        tx.commit().await.map_err(db)?;
-        if q.session_id.is_some() {
-            let _ = recover_session(pool, &q).await?;
-        }
-        return Err(blocked());
-    }
     tx.commit().await.map_err(db)?;
-    let s = if q.session_id.is_some() {
-        recover_session(pool, &q).await?
-    } else {
-        session(&q).await?
-    };
-    if s["status"] == "expired" {
+    if q.session_id.is_none() {
+        // Never create a new payable link for an elapsed or unknown hold.
+        if !q.fresh {
+            return Err(blocked());
+        }
+        let created = fetch(&q, provider).await?;
+        let sid = super::replay::id(&created["id"], "cs_test_").ok_or_else(unavailable)?;
+        // Save the binding before the next remote call, even if the reservation
+        // aged out during creation. A cached create response cannot authorize release.
+        let mut tx = repo::owner(pool, c)
+            .await
+            .map_err(db)?
+            .ok_or_else(blocked)?;
+        repo::bind(&mut tx, id, sid).await.map_err(db)?;
+        q = repo::load(&mut tx, id)
+            .await
+            .map_err(db)?
+            .ok_or_else(blocked)?;
+        if q.session_id.as_deref() != Some(sid) || q.released || q.account != account {
+            return Err(blocked());
+        }
+        tx.commit().await.map_err(db)?;
+    }
+    let s = recover_session(pool, &q, provider).await?;
+    if s["status"] == "expired" || !q.fresh {
         return Err(blocked());
     }
-    let sid = s["id"]
-        .as_str()
-        .filter(|v| v.starts_with("cs_test_"))
-        .ok_or_else(unavailable)?;
     let mut tx = repo::owner(pool, c)
         .await
         .map_err(db)?
         .ok_or_else(blocked)?;
-    if q.session_id.is_none() {
-        repo::bind(&mut tx, id, sid).await.map_err(db)?
-    }
     let latest = repo::load(&mut tx, id)
         .await
         .map_err(db)?
         .ok_or_else(blocked)?;
     if latest.released
         || !latest.fresh
-        || latest.session_id.as_deref() != Some(sid)
+        || latest.session_id != q.session_id
         || repo::ready(&mut tx, c.business).await.map_err(db)?.as_ref() != Some(&account)
     {
         return Err(blocked());
@@ -305,23 +329,25 @@ pub(super) async fn start(pool: &PgPool, c: &Context, input: super::Input) -> Ap
         .ok_or_else(blocked)?;
     Ok(latest.view(url))
 }
-pub(super) async fn recover_session(pool: &PgPool, q: &Quote) -> ApiResult<Value> {
-    let mut s = session(q).await?;
+pub(super) async fn recover_session(
+    pool: &PgPool,
+    q: &Quote,
+    provider: &impl Sessions,
+) -> ApiResult<Value> {
+    let sid = q.session_id.as_deref().ok_or_else(unavailable)?;
+    let mut s = fetch(q, provider).await?;
     if !q.fresh && s["status"] == "open" {
-        let sid = q.session_id.as_deref().ok_or_else(unavailable)?;
-        let _ = sandbox(
-            &[],
-            &[
+        let _ = provider
+            .request(&[
                 "post",
                 &format!("/v1/checkout/sessions/{sid}/expire"),
                 "--stripe-account",
                 &q.account,
                 "-i",
                 &format!("expire-{sid}"),
-            ],
-        )
-        .await;
-        s = session(q).await?;
+            ])
+            .await;
+        s = fetch(q, provider).await?;
         if s["status"] == "open" {
             return Err(unavailable());
         }
@@ -340,9 +366,52 @@ mod tests {
     use super::*;
 
     #[test]
+    fn checkout_requires_unchanged_published_review() {
+        let mut item = repo::Item {
+            review: Some(sqlx::types::Json(
+                serde_json::from_value(json!({
+                    "store":"cedar","sku":"CANDLE","name":"Cedar","currency":"USD",
+                    "unit_price_minor":1800,"quantity":2,"subtotal":3600,"discount":100,
+                    "shipping":300,"tax":150,"total":3950
+                }))
+                .unwrap(),
+            )),
+            variant: Some("CANDLE".into()),
+            published: Some(true),
+            name: "Cedar".into(),
+            product_id: Uuid::new_v4(),
+            price: 1800,
+            quantity: 2,
+            available: 2,
+            discount: 100,
+            shipping: 300,
+            tax: 150,
+            rate: 100,
+        };
+        let price = |item: &repo::Item| quote(item, Uuid::new_v4(), "acct_demo".into());
+        let approved = price(&item).ok().unwrap();
+        assert_eq!((approved.total(), approved.fee), (3950, 35));
+        item.tax += 1;
+        assert!(price(&item).is_err());
+        item.shipping -= 1;
+        assert!(price(&item).is_err());
+        item.tax -= 1;
+        item.shipping += 1;
+        item.published = Some(false);
+        assert!(price(&item).is_err());
+        item.published = Some(true);
+        item.review = None;
+        assert!(price(&item).is_err());
+    }
+
+    #[test]
     fn rounding_is_once_per_order_and_never_on_shipping_or_tax() {
         let mut item = repo::Item {
             product_id: Uuid::new_v4(),
+            review: None,
+            variant: None,
+            published: None,
+            name: "Demo".into(),
             price: 300,
             quantity: 2,
             available: 2,
@@ -361,3 +430,11 @@ mod tests {
         assert!(price(&item).is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "cart_tests.rs"]
+mod cart_tests;
+
+#[cfg(test)]
+#[path = "reservation_tests.rs"]
+mod reservation_tests;

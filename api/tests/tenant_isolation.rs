@@ -318,3 +318,9 @@ async fn reject_ambiguous_business_scope(admin: PgPool) {
 }
 #[path = "tenant_isolation/storefront.rs"]
 mod storefront;
+
+#[path = "tenant_isolation/inventory.rs"]
+mod inventory;
+
+#[path = "tenant_isolation/cart.rs"]
+mod cart;

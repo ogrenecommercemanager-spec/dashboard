@@ -26,16 +26,22 @@ pub(super) struct Item {
     pub shipping: i32,
     pub tax: i32,
     pub rate: i32,
+    pub review: Option<sqlx::types::Json<crate::cart::Review>>,
+    pub variant: Option<String>,
+    pub published: Option<bool>,
+    pub name: String,
 }
 pub(super) async fn item(
     tx: &mut Tx<'_>,
     business: Uuid,
     order: Uuid,
 ) -> sqlx::Result<Option<Item>> {
-    sqlx::query_as("SELECT i.product_id,i.unit_price_minor price,i.quantity,f.discount,f.shipping,f.tax,
+    sqlx::query_as("SELECT o.cart_review AS review,v.sku AS variant,v.published,sku.name,i.product_id,i.unit_price_minor price,i.quantity,f.discount,f.shipping,f.tax,
  f.stock-coalesce((SELECT sum(quantity-restocked) FROM checkout_orders WHERE business_id=$1 AND product_id=i.product_id AND released_at IS NULL),0) available,
  CASE WHEN EXISTS(SELECT FROM billing_exemptions WHERE business_id=$1) OR t.ends_at>clock_timestamp() THEN 0 ELSE p.sales_bps END rate
  FROM order_items i JOIN checkout_offers f USING(business_id,product_id)
+ JOIN orders o ON o.id=i.order_id AND o.business_id=i.business_id
+ LEFT JOIN product_variants v ON v.business_id=i.business_id AND v.product_id=i.product_id
  JOIN products sku ON sku.business_id=$1 AND sku.id=i.product_id AND sku.currency=i.currency AND sku.unit_price_minor=i.unit_price_minor
  JOIN pricing_access a ON a.business_id=$1 AND a.commerce
  CROSS JOIN (SELECT bps sales_bps FROM effective_terms($1)) p
@@ -97,7 +103,7 @@ pub(super) async fn paid(
     Ok(())
 }
 
-pub(super) async fn lock_payment(tx: &mut Tx<'_>, order: Uuid) -> sqlx::Result<()> {
+pub(crate) async fn lock_payment(tx: &mut Tx<'_>, order: Uuid) -> sqlx::Result<()> {
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,45))")
         .bind(order.to_string())
         .execute(&mut **tx)
@@ -263,7 +269,7 @@ pub(super) async fn queue(pool: &PgPool, account: &str, order: Uuid) -> sqlx::Re
     let mut tx = scoped(pool, account).await?;
     lock_payment(&mut tx, order).await?;
     let n=sqlx::query("INSERT INTO fulfillment_work(business_id,order_id)
- SELECT business_id,order_id FROM checkout_orders c WHERE order_id=$1 AND paid_intent IS NOT NULL AND shipped IS FALSE AND restocked<quantity
+ SELECT business_id,order_id FROM checkout_orders c WHERE order_id=$1 AND released_at IS NULL AND paid_intent IS NOT NULL AND shipped IS FALSE AND restocked<quantity
  AND (SELECT sum(amount_minor) FROM payment_ledger WHERE order_id=c.order_id)>0 ON CONFLICT DO NOTHING")
  .bind(order).execute(&mut *tx).await?.rows_affected();
     tx.commit().await?;
@@ -370,5 +376,17 @@ async fn settle_stock(tx: &mut Tx<'_>, order: Uuid) -> sqlx::Result<()> {
         .await?;
     }
     sqlx::query("UPDATE fulfillment_work SET canceled_at=clock_timestamp() WHERE order_id=$1 AND canceled_at IS NULL AND EXISTS(SELECT FROM checkout_orders WHERE order_id=$1 AND shipped IS NOT TRUE AND ($2 OR restocked=quantity))").bind(order).bind(full).execute(&mut **tx).await?;
+    Ok(())
+}
+
+pub(super) async fn capture_contact(tx: &mut Tx<'_>, order: Uuid, email: &str) -> sqlx::Result<()> {
+    sqlx::query(
+        "INSERT INTO notification_contacts(business_id,order_id,email)
+ SELECT business_id,order_id,$2 FROM checkout_orders WHERE order_id=$1 ON CONFLICT DO NOTHING",
+    )
+    .bind(order)
+    .bind(email)
+    .execute(&mut **tx)
+    .await?;
     Ok(())
 }

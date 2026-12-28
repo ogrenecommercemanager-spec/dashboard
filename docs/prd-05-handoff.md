@@ -1,5 +1,7 @@
 # PRD 05 · Catalog, inventory, orders and fulfillment
 
+[PRD 05 closeout and remaining release gates](prd-05-closeout.md)
+
 ## Paste into a new Codex conversation
 
 > Resume OEM in /Users/andrewogren/.codex/worktrees/tb041/OEM. Read AGENTS.md, README.md, docs/architecture/, docs/decisions/, docs/prd-04-closeout.md and docs/prd-05-handoff.md. Read the original PRD 05 and implementation order linked below. Verify the working tree before changing anything. Preserve uncommitted and untracked work. Compare the existing catalog, order and payment paths with the PRD. Give me a concise gap assessment and propose the smallest TB-05.1 slice for review. Keep PRD authorship with Andrew and ChatGPT on the laptop. No Stripe account changes, production access, recurring worker or Slack messages. Use synthetic data. Stop on a failed acceptance test.

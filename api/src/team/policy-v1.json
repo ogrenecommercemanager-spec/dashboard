@@ -2,6 +2,7 @@
   "owner": [
     "catalog.edit",
     "catalog.price",
+    "inventory.adjust",
     "orders.draft",
     "staff.invite.employee",
     "staff.invite.admin",
@@ -11,16 +12,19 @@
     "staff.remove.employee",
     "staff.remove.admin",
     "agents.manage",
-    "ownership.manage"
+    "ownership.manage",
+    "orders.fulfill"
   ],
   "admin": [
     "catalog.edit",
     "orders.draft",
     "staff.invite.employee",
     "staff.list",
-    "staff.remove.employee"
+    "staff.remove.employee",
+    "orders.fulfill"
   ],
   "employee": [
-    "catalog.edit"
+    "catalog.edit",
+    "orders.fulfill"
   ]
 }

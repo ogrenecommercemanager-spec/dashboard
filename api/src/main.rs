@@ -10,6 +10,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let migrate_only = match args.as_slice() {
         [] => false,
         [command] if command == "reconcile" => false,
+        [command, ..]
+            if matches!(
+                command.as_str(),
+                "push-once" | "email-once" | "notify-once" | "notify-review" | "notify-repair"
+            ) =>
+        {
+            false
+        }
         [command] if command == "migrate" => true,
         _ => return Err("usage: platform-api [migrate]".into()),
     };
@@ -44,9 +52,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     if !args.is_empty() {
         if !local_only {
-            return Err("Reconciliation is local only".into());
+            return Err("Worker commands are local only".into());
         }
-        println!("{}", platform_api::reconcile::run(&pool).await?);
+        if args[0] == "reconcile" {
+            println!("{}", platform_api::reconcile::run(&pool).await?);
+        } else {
+            println!(
+                "{}",
+                platform_api::notifications::command(&pool, &args).await?
+            );
+        }
         return Ok(());
     }
     let state = AppState { pool, local_only };

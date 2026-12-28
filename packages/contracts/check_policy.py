@@ -8,6 +8,11 @@ ROOT = Path(__file__).resolve().parents[2]
 # Alternatives describe different request shapes, never a fallback permission.
 # Identity operations act on the authenticated subject, irrespective of store.
 ROUTES = {
+    "POST /v1/notifications/ios": "orders.fulfill",
+    "GET /v1/orders/{id}/fulfillment": "orders.fulfill",
+    "POST /v1/orders/{id}/fulfillment": "orders.fulfill",
+    "GET /v1/products/{id}/inventory": "inventory.adjust",
+    "PATCH /v1/products/{id}/inventory": "inventory.adjust",
     "POST /v1/trial/extensions": "pricing.operator",
     "GET /v1/billing/monthly": "payments.settings",
     "POST /v1/billing/monthly": "payments.settings",
@@ -50,12 +55,12 @@ EXCEPTIONS = {"GET /healthz", "GET /readyz", "POST /v1/dev/seed-business",
               "GET /v1/dev/businesses/{id}"}
 ACCOUNT = {"identity", "verified-recipient"}
 AGENT = "description.draft"
-COMMON = {"catalog.edit"}
+COMMON = {"catalog.edit", "orders.fulfill"}
 MANAGERS = COMMON | {"orders.draft", "staff.invite.employee", "staff.list", "staff.remove.employee"}
 ROLES = {
     "employee": COMMON,
     "admin": MANAGERS,
-    "owner": MANAGERS | {"catalog.price", "staff.invite.admin", "staff.change",
+    "owner": MANAGERS | {"inventory.adjust", "catalog.price", "staff.invite.admin", "staff.change",
                          "staff.remove.admin", "agents.manage", "ownership.manage", "payments.settings"},
 }
 
@@ -93,7 +98,9 @@ def inventory(source):
     return result
 
 
-PUBLIC = {"GET /v1/storefront/product"}
+PUBLIC_OPERATIONS = {"GET /v1/storefront/product": "getPublicProduct",
+                     "POST /v1/cart": "reviewCart", "POST /v1/cart/drafts": "confirmCart"}
+PUBLIC = set(PUBLIC_OPERATIONS)
 
 
 def validate_policy():
@@ -111,7 +118,7 @@ def validate_policy():
     for route, op in ops.items():
         scope = [p for p in op["parameters"] if p["name"].lower() == "x-business-id"]
         if route in PUBLIC:
-            if scope or op.get("security") != [] or op["operationId"] != "getPublicProduct":
+            if scope or op.get("security") != [] or op["operationId"] != PUBLIC_OPERATIONS[route]:
                 raise ValueError("Unexpected public listing contract")
             continue
         if ROUTES[route] == "stripe.signature":

@@ -162,7 +162,10 @@ def run_checkout(store, deliver, secret, billing_secret):
             # Monthly has queued work. A trial order tests returns after shipment.
             shipped=plan=='hybrid'
             if shipped:
-                assert checkout(order,shipped=True)['shipped']
+                checkout(order,409,shipped=True)
+                check(PORT,"POST",f"/v1/orders/{order}/fulfillment",200,
+                      dict(status="shipped",tracking="DEMO-1042",quantity=1),**scope)
+                assert checkout(order)['shipped']
                 checkout(order,409,shipped=False)
             fixture=store.with_name('refund-state')
             fixture.write_text(json.dumps(dict(account=account,intent=session['payment_intent'],returned=0,credited=0)))

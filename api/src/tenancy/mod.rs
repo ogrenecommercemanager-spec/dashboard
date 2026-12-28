@@ -115,6 +115,7 @@ fn limited_staff_permissions() {
         assert!(permits(role, "catalog.edit"));
         for action in [
             "catalog.price",
+            "inventory.adjust",
             "payments.settings",
             "staff.invite.admin",
             "unknown",

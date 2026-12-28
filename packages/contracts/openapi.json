@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "OEM local merchant API",
-    "version": "0.12.0"
+    "version": "0.16.0"
   },
   "paths": {
     "/v1/products": {
@@ -2472,6 +2472,559 @@
           }
         }
       }
+    },
+    "/v1/products/{id}/inventory": {
+      "get": {
+        "operationId": "getInventory",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Sellable units after reservations and restocks",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Inventory"
+                },
+                "example": {
+                  "version": "90000000-0000-4000-8000-000000000001",
+                  "available": 3
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "adjustInventory",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Sellable units after reservations and restocks",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Inventory"
+                },
+                "example": {
+                  "version": "90000000-0000-4000-8000-000000000001",
+                  "available": 3
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Owner only. Send the last observed version and available count plus a signed change. Refresh after conflict or uncertain delivery.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InventoryAdjustment"
+              },
+              "example": {
+                "version": "90000000-0000-4000-8000-000000000001",
+                "available": 3,
+                "delta": -1
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cart": {
+      "post": {
+        "operationId": "reviewCart",
+        "security": [],
+        "parameters": [],
+        "description": "Local single-SKU cart. Refresh on conflict and explicitly approve the revised breakdown. Retry uncertain confirmations with the same key and body.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CartItem"
+              },
+              "example": {
+                "store": "cedar",
+                "sku": "CANDLE",
+                "quantity": 2
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Reviewed amounts in USD cents",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartReview"
+                },
+                "example": {
+                  "store": "cedar",
+                  "sku": "CANDLE",
+                  "quantity": 2,
+                  "name": "Cedar Candle",
+                  "currency": "USD",
+                  "unit_price_minor": 1800,
+                  "subtotal": 3600,
+                  "discount": 100,
+                  "shipping": 300,
+                  "tax": 150,
+                  "total": 3950
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cart/drafts": {
+      "post": {
+        "operationId": "confirmCart",
+        "security": [],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Random UUID v4 retained for this exact confirmation.",
+            "in": "header"
+          }
+        ],
+        "description": "Local single-SKU cart. Refresh on conflict and explicitly approve the revised breakdown. Retry uncertain confirmations with the same key and body.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CartReview"
+              },
+              "example": {
+                "store": "cedar",
+                "sku": "CANDLE",
+                "quantity": 2,
+                "name": "Cedar Candle",
+                "currency": "USD",
+                "unit_price_minor": 1800,
+                "subtotal": 3600,
+                "discount": 100,
+                "shipping": 300,
+                "tax": 150,
+                "total": 3950
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "201": {
+            "description": "Immutable draft or exact replay. No payment or stock reservation.",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartDraft"
+                },
+                "example": {
+                  "order_id": "90000000-0000-4000-8000-000000000001",
+                  "status": "draft",
+                  "total": 3950
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orders/{id}/fulfillment": {
+      "get": {
+        "operationId": "getFulfillment",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Current order handoff and remaining or handed-over quantity",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fulfillment"
+                },
+                "example": {
+                  "status": "shipped",
+                  "tracking": "DEMO-1042",
+                  "quantity": 1,
+                  "product": "Cedar Candle",
+                  "order_id": "90000000-0000-4000-8000-000000000001"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "recordFulfillment",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Current order handoff and remaining or handed-over quantity",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fulfillment"
+                },
+                "example": {
+                  "status": "shipped",
+                  "tracking": "DEMO-1042",
+                  "quantity": 1,
+                  "product": "Cedar Candle",
+                  "order_id": "90000000-0000-4000-8000-000000000001"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Send the observed sellable order quantity. Tracking is required for shipment and empty for pickup. An identical current action is safe to replay. Refresh after conflicts.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FulfillmentChange"
+              },
+              "example": {
+                "status": "shipped",
+                "tracking": "DEMO-1042",
+                "quantity": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/notifications/ios": {
+      "post": {
+        "operationId": "savePushPreferences",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Saved preferences",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushPreferences"
+                },
+                "example": {
+                  "device": "90000000-0000-4000-8000-000000000001",
+                  "orders": true,
+                  "fulfillment": true,
+                  "management": false
+                }
+              }
+            }
+          }
+        },
+        "description": "Local simulator only. Update your paired device. Management alerts require owner inventory access.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushPreferences"
+              },
+              "example": {
+                "device": "90000000-0000-4000-8000-000000000001",
+                "orders": true,
+                "fulfillment": true,
+                "management": false
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3366,7 +3919,7 @@
         }
       },
       "CheckoutRequest": {
-        "description": "Set paid_only to retrieve a paid order without preparing a session. Set shipped to record dispatch or classify a legacy order, or sellable_total to confirm cumulative sellable returns.",
+        "description": "Set paid_only to retrieve a paid order without preparing a session. Use recordFulfillment for new shipments and pickups. Set shipped only for historical classification or replay. Use sellable_total to confirm cumulative sellable returns.",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -3458,6 +4011,7 @@
             "format": "int32"
           },
           "shipped": {
+            "description": "True after dispatch or completed pickup. Read getFulfillment to distinguish them.",
             "type": "boolean"
           },
           "shipping_known": {
@@ -3725,6 +4279,270 @@
             ]
           },
           "in_stock": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Inventory": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "available": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "version",
+          "available"
+        ],
+        "additionalProperties": false
+      },
+      "InventoryAdjustment": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "available": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "delta": {
+            "type": "integer",
+            "minimum": -2147483647,
+            "maximum": 2147483647,
+            "not": {
+              "enum": [
+                0
+              ]
+            }
+          }
+        },
+        "required": [
+          "version",
+          "available",
+          "delta"
+        ],
+        "additionalProperties": false
+      },
+      "CartItem": {
+        "type": "object",
+        "properties": {
+          "store": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "sku": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "store",
+          "sku",
+          "quantity"
+        ],
+        "additionalProperties": false
+      },
+      "CartReview": {
+        "type": "object",
+        "properties": {
+          "store": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "sku": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "name": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "unit_price_minor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "subtotal": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "discount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "shipping": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "tax": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "store",
+          "sku",
+          "quantity",
+          "name",
+          "currency",
+          "unit_price_minor",
+          "subtotal",
+          "discount",
+          "shipping",
+          "tax",
+          "total"
+        ],
+        "additionalProperties": false
+      },
+      "CartDraft": {
+        "type": "object",
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft"
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "order_id",
+          "status",
+          "total"
+        ],
+        "additionalProperties": false
+      },
+      "FulfillmentChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "shipped",
+              "ready_for_pickup",
+              "picked_up"
+            ]
+          },
+          "tracking": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "status",
+          "tracking",
+          "quantity"
+        ]
+      },
+      "Fulfillment": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "blocked",
+              "cancelled",
+              "shipped",
+              "ready_for_pickup",
+              "picked_up"
+            ]
+          },
+          "tracking": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "tracking",
+          "quantity",
+          "order_id",
+          "product"
+        ]
+      },
+      "PushPreferences": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device",
+          "orders",
+          "fulfillment",
+          "management"
+        ],
+        "properties": {
+          "device": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orders": {
+            "type": "boolean"
+          },
+          "fulfillment": {
+            "type": "boolean"
+          },
+          "management": {
             "type": "boolean"
           }
         }

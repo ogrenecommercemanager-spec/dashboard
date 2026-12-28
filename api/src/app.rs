@@ -22,6 +22,20 @@ fn configure(state: AppState, verifier: Option<crate::firebase::Verifier>) -> Ro
     let router = if state.local_only {
         router
             .route("/v1/storefront/product", get(crate::catalog::listing))
+            .route(
+                "/v1/products/{id}/inventory",
+                get(crate::catalog::inventory).patch(crate::catalog::adjust),
+            )
+            .route(
+                "/v1/notifications/ios",
+                post(crate::notifications::push::save),
+            )
+            .route("/v1/cart", post(crate::cart::review))
+            .route("/v1/cart/drafts", post(crate::cart::confirm))
+            .route(
+                "/v1/orders/{id}/fulfillment",
+                get(crate::fulfillment::read).post(crate::fulfillment::record),
+            )
             .route("/v1/orders", post(crate::orders::create))
             .route(
                 "/v1/products",

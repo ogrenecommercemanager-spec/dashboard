@@ -71,9 +71,9 @@ export function BuyerCheckout({business,token,order,initial}:{business:string;to
         <legend>Shipment and inventory</legend>
         <p>{quote.restocked} of {quote.quantity} units restocked</p>
         {!quote.shipping_known && <button onClick={()=>inventory({shipped:false},'Confirm this order has not shipped? Fully refunded units will return to stock.')}>Confirm unshipped</button>}
-        {!quote.shipped && (!quote.shipping_known || (quote.refunded<quote.total && quote.restocked<quote.quantity)) &&
-          <button onClick={()=>inventory({shipped:true},'Confirm the remaining items have shipped? This cannot be undone.')}>Mark shipped</button>}
-        {quote.shipped && <p>Shipped. Only restock items received back in sellable condition.</p>}
+        {!quote.shipped && quote.shipping_known && quote.refunded<quote.total && quote.restocked<quote.quantity &&
+          <p>Use Order fulfillment for shipping or pickup. Order ID {order}</p>}
+        {quote.shipped && <p>Handed over. Only restock items received back in sellable condition.</p>}
         {quote.shipped && quote.refunded>0 && quote.restocked<quote.quantity &&
           <form onSubmit={event=>{event.preventDefault(); const n=Number(new FormData(event.currentTarget).get('sellable'));
             void inventory({sellable_total:n},'Confirm '+(n-quote.restocked)+' additional sellable units received?')}}>
