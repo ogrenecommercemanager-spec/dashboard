@@ -55,14 +55,24 @@ impl Quote {
     }
 }
 fn quote(i: &repo::Item, order_id: Uuid, account: String) -> ApiResult<Quote> {
-    let net = i64::from(i.price) * i64::from(i.quantity) - i64::from(i.discount);
-    let total = net + i64::from(i.shipping) + i64::from(i.tax);
-    if i.quantity <= 0
-        || i64::from(i.quantity) > i.available
-        || net <= 0
-        || !(50..=99_999_999).contains(&total)
-        || !(0..=10000).contains(&i.rate)
-    {
+    let (subtotal, _) = crate::cart::totals(i.price, i.quantity, i.discount, i.shipping, i.tax)
+        .ok_or_else(blocked)?;
+    // A legacy offer has no variant. A storefront offer requires the entire
+    // approved breakdown, even when different components cancel each other out.
+    match (&i.review, &i.variant, i.published) {
+        (None, None, None) => {}
+        (Some(review), Some(sku), Some(true))
+            if review.matches_offer(
+                sku,
+                &i.name,
+                i.price,
+                i.quantity,
+                [i.discount, i.shipping, i.tax],
+            ) => {}
+        _ => return Err(blocked()),
+    }
+    let net = i64::from(subtotal - i.discount);
+    if i64::from(i.quantity) > i.available || !(0..=10000).contains(&i.rate) {
         return Err(blocked());
     }
     // Round once on the discounted order, half cents up.
@@ -340,9 +350,52 @@ mod tests {
     use super::*;
 
     #[test]
+    fn checkout_requires_unchanged_published_review() {
+        let mut item = repo::Item {
+            review: Some(sqlx::types::Json(
+                serde_json::from_value(json!({
+                    "store":"cedar","sku":"CANDLE","name":"Cedar","currency":"USD",
+                    "unit_price_minor":1800,"quantity":2,"subtotal":3600,"discount":100,
+                    "shipping":300,"tax":150,"total":3950
+                }))
+                .unwrap(),
+            )),
+            variant: Some("CANDLE".into()),
+            published: Some(true),
+            name: "Cedar".into(),
+            product_id: Uuid::new_v4(),
+            price: 1800,
+            quantity: 2,
+            available: 2,
+            discount: 100,
+            shipping: 300,
+            tax: 150,
+            rate: 100,
+        };
+        let price = |item: &repo::Item| quote(item, Uuid::new_v4(), "acct_demo".into());
+        let approved = price(&item).ok().unwrap();
+        assert_eq!((approved.total(), approved.fee), (3950, 35));
+        item.tax += 1;
+        assert!(price(&item).is_err());
+        item.shipping -= 1;
+        assert!(price(&item).is_err());
+        item.tax -= 1;
+        item.shipping += 1;
+        item.published = Some(false);
+        assert!(price(&item).is_err());
+        item.published = Some(true);
+        item.review = None;
+        assert!(price(&item).is_err());
+    }
+
+    #[test]
     fn rounding_is_once_per_order_and_never_on_shipping_or_tax() {
         let mut item = repo::Item {
             product_id: Uuid::new_v4(),
+            review: None,
+            variant: None,
+            published: None,
+            name: "Demo".into(),
             price: 300,
             quantity: 2,
             available: 2,
@@ -361,3 +414,7 @@ mod tests {
         assert!(price(&item).is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "cart_tests.rs"]
+mod cart_tests;

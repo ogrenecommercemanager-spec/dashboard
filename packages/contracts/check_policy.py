@@ -95,7 +95,9 @@ def inventory(source):
     return result
 
 
-PUBLIC = {"GET /v1/storefront/product"}
+PUBLIC_OPERATIONS = {"GET /v1/storefront/product": "getPublicProduct",
+                     "POST /v1/cart": "reviewCart", "POST /v1/cart/drafts": "confirmCart"}
+PUBLIC = set(PUBLIC_OPERATIONS)
 
 
 def validate_policy():
@@ -113,7 +115,7 @@ def validate_policy():
     for route, op in ops.items():
         scope = [p for p in op["parameters"] if p["name"].lower() == "x-business-id"]
         if route in PUBLIC:
-            if scope or op.get("security") != [] or op["operationId"] != "getPublicProduct":
+            if scope or op.get("security") != [] or op["operationId"] != PUBLIC_OPERATIONS[route]:
                 raise ValueError("Unexpected public listing contract")
             continue
         if ROUTES[route] == "stripe.signature":

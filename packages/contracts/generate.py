@@ -144,25 +144,31 @@ func listProducts(baseURL: URL, token: String, business: UUID) async throws -> [
             swift_args += f', input: {payload}'
             body = '\n    body: JSON.stringify(input),'
             swift_body = '\n    request.httpBody = try JSONEncoder().encode(input)'
+        public = op['security'] == []
+        if public:
+            assert fn in ('reviewCart','confirmCart') and not scoped and body and method == 'post'
+        ts_args = args[2:] if public else 'token: string' + scope + args
+        swift_params = '' if public else ', token: String'
+        ts_auth = '' if public else "Authorization: 'Bearer ' + token" + ts_header + ', '
+        swift_auth = '' if public else '\n    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")'
         ts_path = path.replace('{id}', '${encodeURIComponent(id)}')
         swift_path = path[1:].replace('{id}', r'\(id.uuidString)')
         result = f'[{model}]' if many else model
         ts += f"""
-export async function {fn}(token: string{scope}{args}): Promise<{model}{'[]' if many else ''}> {{
+export async function {fn}({ts_args}): Promise<{model}{'[]' if many else ''}> {{
   const response = await fetch(`{ts_path}`, {{
     method: '{method.upper()}',{body}
-    headers: {{ {ts_key}Authorization: 'Bearer ' + token{ts_header}, 'Content-Type': 'application/json' }}
+    headers: {{ {ts_key}{ts_auth}'Content-Type': 'application/json' }}
   }});
   if (response.status !== {status}) throw await response.json() as APIError;
   return response.json();
 }}
 """
         swift += f"""
-func {fn}(baseURL: URL, token: String{swift_scope}{swift_args}) async throws -> {result} {{
+func {fn}(baseURL: URL{swift_params}{swift_scope}{swift_args}) async throws -> {result} {{
     var request = URLRequest(url: baseURL.appendingPathComponent("{swift_path}"))
     request.httpMethod = "{method.upper()}"{swift_key}{swift_body}
-    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization"){swift_header}
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type"){swift_auth}{swift_header}
     let (data, response) = try await URLSession.shared.data(for: request)
     guard (response as? HTTPURLResponse)?.statusCode == {status} else {{
         throw try JSONDecoder().decode(APIError.self, from: data)

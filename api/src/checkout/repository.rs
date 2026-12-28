@@ -26,16 +26,22 @@ pub(super) struct Item {
     pub shipping: i32,
     pub tax: i32,
     pub rate: i32,
+    pub review: Option<sqlx::types::Json<crate::cart::Review>>,
+    pub variant: Option<String>,
+    pub published: Option<bool>,
+    pub name: String,
 }
 pub(super) async fn item(
     tx: &mut Tx<'_>,
     business: Uuid,
     order: Uuid,
 ) -> sqlx::Result<Option<Item>> {
-    sqlx::query_as("SELECT i.product_id,i.unit_price_minor price,i.quantity,f.discount,f.shipping,f.tax,
+    sqlx::query_as("SELECT o.cart_review AS review,v.sku AS variant,v.published,sku.name,i.product_id,i.unit_price_minor price,i.quantity,f.discount,f.shipping,f.tax,
  f.stock-coalesce((SELECT sum(quantity-restocked) FROM checkout_orders WHERE business_id=$1 AND product_id=i.product_id AND released_at IS NULL),0) available,
  CASE WHEN EXISTS(SELECT FROM billing_exemptions WHERE business_id=$1) OR t.ends_at>clock_timestamp() THEN 0 ELSE p.sales_bps END rate
  FROM order_items i JOIN checkout_offers f USING(business_id,product_id)
+ JOIN orders o ON o.id=i.order_id AND o.business_id=i.business_id
+ LEFT JOIN product_variants v ON v.business_id=i.business_id AND v.product_id=i.product_id
  JOIN products sku ON sku.business_id=$1 AND sku.id=i.product_id AND sku.currency=i.currency AND sku.unit_price_minor=i.unit_price_minor
  JOIN pricing_access a ON a.business_id=$1 AND a.commerce
  CROSS JOIN (SELECT bps sales_bps FROM effective_terms($1)) p

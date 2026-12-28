@@ -37,6 +37,21 @@ def check_storefront(port):
     template = PRODUCTS + "/{id}/inventory"
     for method, op in SPEC["paths"][template].items():
         assert {code for p, m, code in covered if p == template and m == method} == set(op["responses"]) - {"500"}
+    guest = dict(token=None, business=None)
+    item = dict(store="cedar", sku="CANDLE", quantity=1)
+    review = check(port, "POST", "/v1/cart", 200, item, **guest)[0]
+    check(port, "POST", "/v1/cart", 400, dict(item, quantity=0), **guest)
+    check(port, "POST", "/v1/cart", 404, dict(item, store="unknown"), **guest)
+    check(port, "POST", "/v1/cart", 409, dict(item, quantity=2), **guest)
+    path = "/v1/cart/drafts"
+    key = str(uuid4())
+    check(port, "POST", path, 400, review, **guest)
+    check(port, "POST", path, 404, dict(review, store="unknown"), key=key, **guest)
+    check(port, "POST", path, 409, dict(review, total=review["total"]-1), key=key, **guest)
+    saved = check(port, "POST", path, 201, review, key=key, **guest)[0]
+    assert saved == check(port, "POST", path, 201, review, key=key, **guest)[0]
+    for template in ("/v1/cart",path):
+        assert {code for p, _, code in covered if p == template} == set(SPEC["paths"][template]["post"]["responses"]) - {"500"}
     path = "/v1/storefront/product"
     for query, status in [("store=cedar&sku=CANDLE", 200), ("store=birch&sku=CANDLE", 200),
                           ("store=cedar", 400), ("store=missing&sku=CANDLE", 404)]:
@@ -529,7 +544,7 @@ def run(port):
     check(port, "POST", ORDERS, 201, draft, key=key)
     draft["items"][0]["quantity"] = 2
     check(port, "POST", ORDERS, 409, draft, key=key)
-    expected = {(path, method, status) for path, ops in SPEC["paths"].items() if path not in ("/v1/storefront/product", "/v1/products/{id}/inventory") and path not in OWNER + TEAM + MEMBERS + AGENT + ("/v1/ownership", "/v1/pricing", "/v1/checkout", "/v1/refunds", "/v1/statements", "/v1/merchant-transfers", "/v1/checkout/webhooks", "/v1/billing/webhooks", "/v1/billing/setup", "/v1/billing/monthly", "/v1/trial/extensions", "/v1/stripe/status", "/v1/stripe/onboarding-link", "/v1/payments/webhooks")
+    expected = {(path, method, status) for path, ops in SPEC["paths"].items() if path not in ("/v1/cart", "/v1/cart/drafts", "/v1/storefront/product", "/v1/products/{id}/inventory") and path not in OWNER + TEAM + MEMBERS + AGENT + ("/v1/ownership", "/v1/pricing", "/v1/checkout", "/v1/refunds", "/v1/statements", "/v1/merchant-transfers", "/v1/checkout/webhooks", "/v1/billing/webhooks", "/v1/billing/setup", "/v1/billing/monthly", "/v1/trial/extensions", "/v1/stripe/status", "/v1/stripe/onboarding-link", "/v1/payments/webhooks")
                 for method, op in ops.items() for status in op["responses"] if status != "500"}
     assert expected <= covered, expected - covered
     print(f"Verified {len(seen)} responses and {len(covered)} documented operation/status pairs")

@@ -1,6 +1,7 @@
 mod agents;
 pub mod app;
 pub mod businesses;
+mod cart;
 mod catalog;
 mod checkout;
 mod controls;

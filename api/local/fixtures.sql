@@ -11,4 +11,7 @@ INSERT INTO memberships (id,user_id,business_id,role,status) VALUES
 INSERT INTO products (id,business_id,name,slug) VALUES
  ('40000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','Cedar Candle','cedar-candle') ON CONFLICT (id) DO NOTHING;
 UPDATE products SET unit_price_minor=1800, currency='USD' WHERE id='40000000-0000-4000-8000-000000000001' AND unit_price_minor IS NULL;
+-- No membership or authentication token for the local guest actor.
+INSERT INTO users (id,auth_provider,provider_subject) VALUES
+ ('20000000-0000-4000-8000-000000000053','demo-guest','cart') ON CONFLICT (id) DO NOTHING;
 COMMIT;

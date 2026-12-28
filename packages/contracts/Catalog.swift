@@ -269,6 +269,29 @@ struct InventoryAdjustment: Codable {
     let available: Int32
     let delta: Int32
 }
+struct CartItem: Codable {
+    let store: String
+    let sku: String
+    let quantity: Int32
+}
+struct CartReview: Codable {
+    let store: String
+    let sku: String
+    let quantity: Int32
+    let name: String
+    let currency: String
+    let unit_price_minor: Int32
+    let subtotal: Int32
+    let discount: Int32
+    let shipping: Int32
+    let tax: Int32
+    let total: Int32
+}
+struct CartDraft: Codable {
+    let order_id: String
+    let status: String
+    let total: Int32
+}
 
 func listProductsPage(baseURL: URL, token: String, business: UUID, cursor: UUID? = nil,
                       limit: Int = 25) async throws -> (items: [Product], nextCursor: UUID?) {
@@ -780,4 +803,29 @@ func adjustInventory(baseURL: URL, token: String, business: UUID, id: UUID, inpu
         throw try JSONDecoder().decode(APIError.self, from: data)
     }
     return try JSONDecoder().decode(Inventory.self, from: data)
+}
+
+func reviewCart(baseURL: URL, input: CartItem) async throws -> CartReview {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/cart"))
+    request.httpMethod = "POST"
+    request.httpBody = try JSONEncoder().encode(input)
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(CartReview.self, from: data)
+}
+
+func confirmCart(baseURL: URL, key: UUID, input: CartReview) async throws -> CartDraft {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/cart/drafts"))
+    request.httpMethod = "POST"
+    request.setValue(key.uuidString, forHTTPHeaderField: "Idempotency-Key")
+    request.httpBody = try JSONEncoder().encode(input)
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 201 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(CartDraft.self, from: data)
 }

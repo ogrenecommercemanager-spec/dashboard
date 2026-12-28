@@ -1,4 +1,4 @@
-mod repository;
+pub(crate) mod repository;
 mod service;
 
 use crate::{state::AppState, tenancy::Context};

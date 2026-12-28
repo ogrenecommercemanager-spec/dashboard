@@ -4,7 +4,7 @@ use super::*;
 async fn public_sku(admin: PgPool) {
     let pool = setup(&admin).await;
     sqlx::raw_sql("UPDATE products SET unit_price_minor=2200,currency='USD' WHERE slug='birch-candle';
-    INSERT INTO checkout_offers SELECT business_id,id,CASE WHEN slug='cedar-candle' THEN 1 ELSE 0 END,0,0,0 FROM products;
+    INSERT INTO checkout_offers SELECT business_id,id,CASE WHEN slug='cedar-candle' THEN 1 ELSE 0 END,100,300,150 FROM products;
     INSERT INTO product_variants(business_id,product_id,sku,published) SELECT business_id,id,'CANDLE',true FROM products;").execute(&admin).await.unwrap();
     let router = create_router(AppState {
         pool,
@@ -74,7 +74,7 @@ async fn public_sku(admin: PgPool) {
         SELECT gen_random_uuid(),business_id,user_id,gen_random_uuid(),gen_random_uuid()
         FROM memberships WHERE business_id='10000000-0000-4000-8000-000000000001';
         INSERT INTO checkout_orders(business_id,order_id,product_id,quantity,account,merchandise,discount,shipping,tax,rate,fee)
-        SELECT business_id,o.id,p.id,1,'acct_Cedar',1800,0,0,0,0,0 FROM orders o JOIN products p USING(business_id);
+        SELECT business_id,o.id,p.id,1,'acct_Cedar',1800,0,0,0,0,0 FROM orders o JOIN products p USING(business_id) WHERE o.cart_review IS NULL;
     ").execute(&admin).await.unwrap();
     // A checkout reserved the last unit without changing the manual stock version.
     let stale = json!({"version":snapshot["version"],"available":1,"delta":-1});

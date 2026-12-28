@@ -49,6 +49,9 @@ export type SendMerchantTransferResult = { reference: string; cents: number };
 export type PublicProduct = { sku: string; name: string; unit_price_minor: number; currency: string; in_stock: boolean };
 export type Inventory = { version: string; available: number };
 export type InventoryAdjustment = { version: string; available: number; delta: number };
+export type CartItem = { store: string; sku: string; quantity: number };
+export type CartReview = { store: string; sku: string; quantity: number; name: string; currency: string; unit_price_minor: number; subtotal: number; discount: number; shipping: number; tax: number; total: number };
+export type CartDraft = { order_id: string; status: string; total: number };
 
 export async function listProductsPage(token: string, business: string, cursor?: string, limit = 25) {
   const query = new URLSearchParams({ limit: String(limit) });
@@ -410,5 +413,25 @@ export async function adjustInventory(token: string, business: string, id: strin
     headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }
   });
   if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function reviewCart(input: CartItem): Promise<CartReview> {
+  const response = await fetch(`/v1/cart`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+    headers: { 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function confirmCart(key: string, input: CartReview): Promise<CartDraft> {
+  const response = await fetch(`/v1/cart/drafts`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+    headers: { 'Idempotency-Key': key, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 201) throw await response.json() as APIError;
   return response.json();
 }

@@ -68,17 +68,23 @@ GRANT INSERT(units) ON refund_requests TO platform_runtime;
 GRANT SELECT ON product_variants TO platform_runtime;
 -- Local fixture only. This bootstrap-owned view deliberately exposes just
 -- published fields for two fixed synthetic stores to anonymous reads.
-CREATE OR REPLACE VIEW demo_public_products WITH (security_barrier=true) AS
- SELECT s.store,v.sku,p.name,p.unit_price_minor,p.currency,
-        f.stock > coalesce((SELECT sum(c.quantity-c.restocked)
+CREATE OR REPLACE VIEW demo_listing_source WITH (security_barrier=true) AS
+ SELECT s.store,v.business_id,v.product_id,v.sku,p.name,p.slug,p.unit_price_minor,p.currency,f.discount,f.shipping,f.tax,
+        f.stock - coalesce((SELECT sum(c.quantity-c.restocked)
           FROM checkout_orders c WHERE c.business_id=v.business_id
-          AND c.product_id=v.product_id AND c.released_at IS NULL),0) AS in_stock
+          AND c.product_id=v.product_id AND c.released_at IS NULL),0) AS available
  FROM (VALUES ('cedar','10000000-0000-4000-8000-000000000001'::uuid),
               ('birch','10000000-0000-4000-8000-000000000002'::uuid)) s(store,business_id)
  JOIN product_variants v USING(business_id)
  JOIN checkout_offers f USING(business_id,product_id)
  JOIN products p ON p.business_id=v.business_id AND p.id=v.product_id
  WHERE v.published AND p.unit_price_minor>0 AND p.currency='USD';
+CREATE OR REPLACE VIEW demo_cart_offers WITH (security_barrier=true) AS
+ SELECT * FROM demo_listing_source
+ WHERE business_id=nullif(current_setting('app.cart_business',true),'')::uuid;
+GRANT SELECT ON demo_cart_offers TO platform_runtime;
+CREATE OR REPLACE VIEW demo_public_products WITH (security_barrier=true) AS
+ SELECT store,sku,name,unit_price_minor,currency,available>0 AS in_stock FROM demo_listing_source;
 GRANT SELECT ON demo_public_products TO platform_runtime;
 
 GRANT UPDATE(stock) ON checkout_offers TO platform_runtime;

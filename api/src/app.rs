@@ -26,6 +26,8 @@ fn configure(state: AppState, verifier: Option<crate::firebase::Verifier>) -> Ro
                 "/v1/products/{id}/inventory",
                 get(crate::catalog::inventory).patch(crate::catalog::adjust),
             )
+            .route("/v1/cart", post(crate::cart::review))
+            .route("/v1/cart/drafts", post(crate::cart::confirm))
             .route("/v1/orders", post(crate::orders::create))
             .route(
                 "/v1/products",

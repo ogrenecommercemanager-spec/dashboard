@@ -60,6 +60,50 @@ async function run() {
     await first.getByText('Available to sell: 1',{exact:true}).waitFor()
     await page.reload()
     await page.getByText('In stock',{exact:true}).waitFor({timeout:5000})
+    await save(first,2)
+    await first.getByText('Available to sell: 2',{exact:true}).waitFor()
+    page.setDefaultTimeout(5000)
+    const click = name => page.getByRole('button',{name,exact:true}).click()
+    await click('Add to cart')
+    await page.getByText('$21.50',{exact:true}).waitFor()
+    await page.getByLabel('Quantity').fill('2')
+    assert.equal(await page.getByRole('button',{name:'Confirm order draft'}).count(),0)
+    await click('Update cart')
+    await page.getByText('$39.50',{exact:true}).waitFor()
+    const setPrice = async cents => {
+      const response = await first.request.patch(process.argv[2]+'/v1/products/40000000-0000-4000-8000-000000000001',{
+        headers:{Authorization:'Bearer fixture-a','X-Business-Id':'10000000-0000-4000-8000-000000000001'},
+        data:{unit_price_minor:cents}
+      })
+      assert.equal(response.status(),200)
+    }
+    await setPrice(1801)
+    const blocked = page.waitForResponse(r=>r.url().endsWith('/cart/drafts'))
+    await click('Confirm order draft')
+    assert.equal((await blocked).status(),409)
+    await page.getByText('$39.52',{exact:true}).waitFor()
+    await page.getByText('Your total changed from $39.50 to $39.52.',{exact:false}).waitFor()
+    await page.screenshot({path:'target/cart-review.png',fullPage:true})
+    // Lose the first successful response after the transaction commits.
+    let created, key
+    await page.route('**/cart/drafts',async route=>{
+      key=route.request().headers()['idempotency-key']
+      const response=await route.fetch()
+      created=await response.json()
+      await route.abort()
+    },{times:1})
+    await click('Accept updated prices')
+    await page.getByText(/Could not confirm the result/).waitFor()
+    await page.reload()
+    const retried=page.waitForResponse(r=>r.url().endsWith('/cart/drafts'))
+    await click('Retry confirmation')
+    const replay=await retried
+    assert.equal(replay.request().headers()['idempotency-key'],key)
+    assert.deepEqual(await replay.json(),created)
+    await page.getByText('Draft saved for $39.52. No payment taken.',{exact:true}).waitFor()
+    await setPrice(1800)
+    await save(first,1)
+    await first.getByText('Available to sell: 1',{exact:true}).waitFor()
   } finally { await browser.close() }
 }
 run().catch(error => { console.error(error); process.exitCode=1 })
