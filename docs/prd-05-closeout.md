@@ -2,6 +2,8 @@
 
 **Eight local tracers passed. Pilot release remains blocked.** The tests use synthetic stores, payment fixtures, a loopback SMTP inbox and an iOS simulator. The individual paths have evidence. A continuous public buyer journey through a real payment and confirmed external delivery remains unverified.
 
+[Start PRD 06](prd-06-handoff.md) · [Review tabled work](prd-05-tabled-items.md)
+
 ## Review map
 
 | Tracer | Local evidence and disable instructions | Commit |
@@ -30,10 +32,12 @@ git diff --check
 
 ## Remaining scope and release gates
 
+See [tabled follow-up tracers 05.9–05.21](prd-05-tabled-items.md) for proposed acceptance checks and the budget decision.
+
 1. **Storefront and catalog** — Finish category management, validated image uploads with size/type checks and safe fallback, multi-variant selection and merchant publishing controls. Keep any AI descriptions in draft pending authorized approval.
 2. **Checkout** — Connect the public guest journey to provider test checkout and verify the complete buy, confirm, fulfill and refund lifecycle. Address saved carts, multi-SKU reservations and discount codes. Validate merchant shipping zones, manual rates, tax and rounding for the pilot jurisdiction. Current fixed amounts are fixtures.
 3. **Merchant operations** — Complete general order detail and cancellation workflows beyond fulfillment and refund controls. Add simple sales reporting and reconcile totals against captures and refunds.
 4. **Notifications** — Replace simulator pairing and loopback SMTP with reviewed device registration, sign-out revocation, verified recipient handling, retention rules and provider-specific retry guarantees. Verify settings and consent on devices, delivery, costs and operator recovery. Review worker scheduling and tenant privileges before enabling automation.
 5. **Release** — Review local bootstrap views, authentication, forced RLS and migrations under deployment roles. Require operator review before shared rollout. Keep [PRD 06 failover](prd-06-api-failover.md) separate.
 
-To disable locally, pause workers first, disable affected client controls and local routes, and follow the per-tracer grant instructions. Keep reservations, payment history, immutable lines, movement records and delivery keys intact. Reconcile uncertain provider outcomes before retrying. This closeout adds only docs/prd-05-closeout.md and a link in docs/prd-05-handoff.md. Remove the link and note to undo the documentation change.
+To disable locally, pause workers first, disable affected client controls and local routes, and follow the per-tracer grant instructions. Keep reservations, payment history, immutable lines, movement records and delivery keys intact. Reconcile uncertain provider outcomes before retrying. The documentation update adds the tabled list and PRD 06 handoff, with links from this closeout and README.md. Revert the documentation commit independently of runtime changes.
