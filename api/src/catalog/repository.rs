@@ -82,3 +82,41 @@ pub async fn public_product(
     sqlx::query_as("SELECT sku,name,unit_price_minor,currency,in_stock FROM demo_public_products WHERE store=$1 AND sku=$2")
         .bind(store).bind(sku).fetch_optional(pool).await
 }
+
+#[derive(sqlx::FromRow)]
+pub struct Stock {
+    pub version: Uuid,
+    pub stock: i32,
+    pub committed: i64,
+}
+
+pub async fn lock_stock(db: &mut PgConnection, business: Uuid, request: Uuid) -> sqlx::Result<()> {
+    // Match the checkout lock. Read the offer in a fresh statement after waiting.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,0)),set_config('app.stock_request',$2,true)")
+        .bind(business.to_string()).bind(request.to_string()).execute(db).await?;
+    Ok(())
+}
+
+pub async fn stock(db: &mut PgConnection, business: Uuid, id: Uuid) -> sqlx::Result<Option<Stock>> {
+    sqlx::query_as(
+        "SELECT stock_version AS version,stock,
+        coalesce((SELECT sum(quantity-restocked) FROM checkout_orders
+        WHERE business_id=$1 AND product_id=$2 AND released_at IS NULL),0) AS committed
+        FROM checkout_offers WHERE business_id=$1 AND product_id=$2",
+    )
+    .bind(business)
+    .bind(id)
+    .fetch_optional(db)
+    .await
+}
+
+pub async fn set_stock(
+    db: &mut PgConnection,
+    business: Uuid,
+    id: Uuid,
+    version: Uuid,
+    stock: i32,
+) -> sqlx::Result<Option<Uuid>> {
+    sqlx::query_scalar("UPDATE checkout_offers SET stock=$4 WHERE business_id=$1 AND product_id=$2 AND stock_version=$3 RETURNING stock_version")
+        .bind(business).bind(id).bind(version).bind(stock).fetch_optional(db).await
+}

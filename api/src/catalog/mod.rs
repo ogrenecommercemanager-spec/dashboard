@@ -21,6 +21,7 @@ fn failure(id: Uuid, error: Failure) -> Response {
         Failure::Forbidden => (StatusCode::FORBIDDEN, "FORBIDDEN"),
         Failure::Missing => (StatusCode::NOT_FOUND, "NOT_FOUND"),
         Failure::Duplicate => (StatusCode::CONFLICT, "DUPLICATE_SLUG"),
+        Failure::Conflict => (StatusCode::CONFLICT, "INVENTORY_CONFLICT"),
         Failure::Database => {
             tracing::error!(request_id=%id,"catalog operation failed");
             (StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR")
@@ -106,4 +107,43 @@ pub async fn listing(
         Err(error) => failure(id.0, error),
     };
     ([(axum::http::header::CACHE_CONTROL, "no-store")], response).into_response()
+}
+
+pub async fn inventory(
+    State(state): State<AppState>,
+    ctx: Context,
+    Path(id): Path<String>,
+) -> Response {
+    stock_response(state, ctx, id, None).await
+}
+
+pub async fn adjust(
+    State(state): State<AppState>,
+    ctx: Context,
+    Path(id): Path<String>,
+    input: Result<Json<service::Adjustment>, JsonRejection>,
+) -> Response {
+    let Ok(Json(change)) = input else {
+        return failure(ctx.request_id, Failure::Invalid);
+    };
+    stock_response(state, ctx, id, Some(change)).await
+}
+
+async fn stock_response(
+    state: AppState,
+    ctx: Context,
+    id: String,
+    input: Option<service::Adjustment>,
+) -> Response {
+    let Ok(id) = id.parse() else {
+        return failure(ctx.request_id, Failure::Invalid);
+    };
+    match service::inventory(&state.pool, &ctx, id, input).await {
+        Ok(snapshot) => (
+            [(axum::http::header::CACHE_CONTROL, "no-store")],
+            Json(snapshot),
+        )
+            .into_response(),
+        Err(error) => failure(ctx.request_id, error),
+    }
 }

@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "OEM local merchant API",
-    "version": "0.12.0"
+    "version": "0.13.0"
   },
   "paths": {
     "/v1/products": {
@@ -2472,6 +2472,165 @@
           }
         }
       }
+    },
+    "/v1/products/{id}/inventory": {
+      "get": {
+        "operationId": "getInventory",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Sellable units after reservations and restocks",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Inventory"
+                },
+                "example": {
+                  "version": "90000000-0000-4000-8000-000000000001",
+                  "available": 3
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "adjustInventory",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Sellable units after reservations and restocks",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Inventory"
+                },
+                "example": {
+                  "version": "90000000-0000-4000-8000-000000000001",
+                  "available": 3
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Owner only. Send the last observed version and available count plus a signed change. Refresh after conflict or uncertain delivery.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InventoryAdjustment"
+              },
+              "example": {
+                "version": "90000000-0000-4000-8000-000000000001",
+                "available": 3,
+                "delta": -1
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3728,6 +3887,55 @@
             "type": "boolean"
           }
         }
+      },
+      "Inventory": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "available": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "version",
+          "available"
+        ],
+        "additionalProperties": false
+      },
+      "InventoryAdjustment": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "available": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "delta": {
+            "type": "integer",
+            "minimum": -2147483647,
+            "maximum": 2147483647,
+            "not": {
+              "enum": [
+                0
+              ]
+            }
+          }
+        },
+        "required": [
+          "version",
+          "available",
+          "delta"
+        ],
+        "additionalProperties": false
       }
     }
   }

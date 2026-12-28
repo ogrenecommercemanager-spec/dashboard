@@ -1,3 +1,4 @@
+import { InventoryEditor } from './InventoryEditor';
 import { RequestError, requestRef } from './RequestError';
 import { Agents } from './Agents';
 import { PriceInput } from './PriceInput';
@@ -130,6 +131,8 @@ export function Catalog({ active, principal, onDenied }: {onDenied?:(reason:unkn
           </div>
         </fieldset>
       </form>
+      {editing && permissions.includes('inventory.adjust') &&
+        <InventoryEditor key={store.id + editing.id} token={store.token} business={store.id} id={editing.id} onDenied={onDenied} />}
       {permissions.includes('orders.draft') && <DraftOrderForm checkout={!!active && permissions.includes('payments.settings')} onDenied={onDenied} key={store.id} principal={principal} token={store.token} business={store.id} products={products.filter(p => p.unit_price_minor != null)} />}
     </>}
     {error && <RequestError text={error}/>}

@@ -8,6 +8,8 @@ ROOT = Path(__file__).resolve().parents[2]
 # Alternatives describe different request shapes, never a fallback permission.
 # Identity operations act on the authenticated subject, irrespective of store.
 ROUTES = {
+    "GET /v1/products/{id}/inventory": "inventory.adjust",
+    "PATCH /v1/products/{id}/inventory": "inventory.adjust",
     "POST /v1/trial/extensions": "pricing.operator",
     "GET /v1/billing/monthly": "payments.settings",
     "POST /v1/billing/monthly": "payments.settings",
@@ -55,7 +57,7 @@ MANAGERS = COMMON | {"orders.draft", "staff.invite.employee", "staff.list", "sta
 ROLES = {
     "employee": COMMON,
     "admin": MANAGERS,
-    "owner": MANAGERS | {"catalog.price", "staff.invite.admin", "staff.change",
+    "owner": MANAGERS | {"inventory.adjust", "catalog.price", "staff.invite.admin", "staff.change",
                          "staff.remove.admin", "agents.manage", "ownership.manage", "payments.settings"},
 }
 

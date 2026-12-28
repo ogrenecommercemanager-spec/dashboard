@@ -66,6 +66,7 @@ async fn public_sku(admin: PgPool) {
         task.abort();
         assert!(status.success());
     }
+    let snapshot = super::inventory::call(&router, A, A.business, A.product, None, 200).await;
     sqlx::raw_sql("
         INSERT INTO stripe_accounts(business_id,provider_account_id,request_id)
         SELECT business_id,'acct_Cedar',gen_random_uuid() FROM products WHERE slug='cedar-candle';
@@ -75,6 +76,11 @@ async fn public_sku(admin: PgPool) {
         INSERT INTO checkout_orders(business_id,order_id,product_id,quantity,account,merchandise,discount,shipping,tax,rate,fee)
         SELECT business_id,o.id,p.id,1,'acct_Cedar',1800,0,0,0,0,0 FROM orders o JOIN products p USING(business_id);
     ").execute(&admin).await.unwrap();
+    // A checkout reserved the last unit without changing the manual stock version.
+    let stale = json!({"version":snapshot["version"],"available":1,"delta":-1});
+    super::inventory::call(&router, A, A.business, A.product, Some(stale), 409).await;
+    let held = json!({"version":snapshot["version"],"available":0,"delta":-1});
+    super::inventory::call(&router, A, A.business, A.product, Some(held), 400).await;
     for (change, expected) in [
         ("SELECT 1",false),
         ("UPDATE checkout_orders SET released_at=now()",true),

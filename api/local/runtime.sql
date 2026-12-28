@@ -80,3 +80,7 @@ CREATE OR REPLACE VIEW demo_public_products WITH (security_barrier=true) AS
  JOIN products p ON p.business_id=v.business_id AND p.id=v.product_id
  WHERE v.published AND p.unit_price_minor>0 AND p.currency='USD';
 GRANT SELECT ON demo_public_products TO platform_runtime;
+
+GRANT UPDATE(stock) ON checkout_offers TO platform_runtime;
+GRANT SELECT, INSERT(business_id,product_id,actor_id,request_id,before_stock,after_stock,version)
+ ON inventory_movements TO platform_runtime;

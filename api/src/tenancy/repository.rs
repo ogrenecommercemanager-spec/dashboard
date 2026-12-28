@@ -33,7 +33,7 @@ pub(super) async fn active_membership(
 
 pub async fn restricted(pool: &sqlx::PgPool) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar("SELECT NOT rolsuper AND NOT rolbypassrls
- AND NOT EXISTS (SELECT FROM pg_class WHERE relname IN ('payment_exceptions','fulfillment_work','merchant_transfers','statement_inputs','refund_requests','billing_failures','billing_reviews','billing_notices','billing_exemptions','billing_schedules','payment_ledger','checkout_offers','checkout_orders','billing_setup','trial_events','pricing_access','pricing_events','stripe_accounts','stripe_events','agent_controls','agent_events','delegated_agent_grants','invitations','users','memberships','product_variants','products','businesses','audit_events','orders','order_items','outbox_events')
+ AND NOT EXISTS (SELECT FROM pg_class WHERE relname IN ('payment_exceptions','fulfillment_work','merchant_transfers','statement_inputs','refund_requests','billing_failures','billing_reviews','billing_notices','billing_exemptions','billing_schedules','payment_ledger','checkout_offers','checkout_orders','billing_setup','trial_events','pricing_access','pricing_events','stripe_accounts','stripe_events','agent_controls','agent_events','delegated_agent_grants','inventory_movements','invitations','users','memberships','product_variants','products','businesses','audit_events','orders','order_items','outbox_events')
  AND pg_has_role(current_user,relowner,'MEMBER'))
  FROM pg_roles WHERE rolname=current_user").fetch_one(pool).await
 }

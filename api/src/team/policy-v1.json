@@ -2,6 +2,7 @@
   "owner": [
     "catalog.edit",
     "catalog.price",
+    "inventory.adjust",
     "orders.draft",
     "staff.invite.employee",
     "staff.invite.admin",

@@ -21,6 +21,22 @@ covered = set()
 def check_storefront(port):
     # The two published variants exist only in the SQLx storefront fixture.
     validate_policy()
+    inventory = PRODUCTS + "/40000000-0000-4000-8000-000000000001/inventory"
+    initial = check(port, "GET", inventory, 200)[0]
+    edit = dict(initial, delta=1)
+    for method, data in [("GET", None), ("PATCH", edit)]:
+        check(port, method, inventory, 401, data, token=None)
+        check(port, method, inventory, 403, data, token="b")
+        check(port, method, inventory, 404, data, token="b", business=B)
+        check(port, method, inventory.replace("40000000", "invalid"), 400, data)
+    check(port, "PATCH", inventory, 400, dict(initial, delta=0))
+    changed = check(port, "PATCH", inventory, 200, edit)[0]
+    check(port, "PATCH", inventory, 409, edit)
+    restored = check(port, "PATCH", inventory, 200, dict(changed, delta=-1))[0]
+    assert restored["available"] == initial["available"] and restored["version"] != initial["version"]
+    template = PRODUCTS + "/{id}/inventory"
+    for method, op in SPEC["paths"][template].items():
+        assert {code for p, m, code in covered if p == template and m == method} == set(op["responses"]) - {"500"}
     path = "/v1/storefront/product"
     for query, status in [("store=cedar&sku=CANDLE", 200), ("store=birch&sku=CANDLE", 200),
                           ("store=cedar", 400), ("store=missing&sku=CANDLE", 404)]:
@@ -59,6 +75,8 @@ def check(port, method, path, expected, data=None, *, business=A, token="a", key
             template = "/v1/memberships/{id}"
         elif path.startswith("/v1/agent-grants/"):
             template = AGENT[1]
+        elif path.startswith("/v1/products/") and path.endswith("/inventory"):
+            template = PRODUCTS + "/{id}/inventory"
         elif method == "PATCH":
             template = PRODUCTS + "/{id}"
         op = SPEC["paths"].get(template, {}).get(method.lower())
@@ -129,6 +147,7 @@ def route_matrix(port, accounts, product, issued, worker, manager, member):
     item = product["id"]
     order = dict(items=[dict(product_id=item, quantity=1)])
     payloads = {
+        "adjustInventory": {"version": str(uuid4()), "available": 1, "delta": 1},
         "scheduleMonthly": dict(revision=0, trial_revision=0),
         "extendTrial": dict(revision=1, days=1),
         "sendMerchantTransfer": dict(request_id=str(uuid4()),cents=200,reason="Test adjustment"),
@@ -148,7 +167,7 @@ def route_matrix(port, accounts, product, issued, worker, manager, member):
         "saveAgentDraft": dict(product_id=item, description="Sample"),
         "appointOwner": dict(membership_id=member, action="transfer"),
     }
-    ids = {"updateProduct": item, "changeRole": member, "removeMember": member,
+    ids = {"getInventory": item, "adjustInventory": item, "updateProduct": item, "changeRole": member, "removeMember": member,
            "revokeAgent": issued["id"]}
     scoped_cases = []
     for route, rule in ROUTES.items():
@@ -510,7 +529,7 @@ def run(port):
     check(port, "POST", ORDERS, 201, draft, key=key)
     draft["items"][0]["quantity"] = 2
     check(port, "POST", ORDERS, 409, draft, key=key)
-    expected = {(path, method, status) for path, ops in SPEC["paths"].items() if path != "/v1/storefront/product" and path not in OWNER + TEAM + MEMBERS + AGENT + ("/v1/ownership", "/v1/pricing", "/v1/checkout", "/v1/refunds", "/v1/statements", "/v1/merchant-transfers", "/v1/checkout/webhooks", "/v1/billing/webhooks", "/v1/billing/setup", "/v1/billing/monthly", "/v1/trial/extensions", "/v1/stripe/status", "/v1/stripe/onboarding-link", "/v1/payments/webhooks")
+    expected = {(path, method, status) for path, ops in SPEC["paths"].items() if path not in ("/v1/storefront/product", "/v1/products/{id}/inventory") and path not in OWNER + TEAM + MEMBERS + AGENT + ("/v1/ownership", "/v1/pricing", "/v1/checkout", "/v1/refunds", "/v1/statements", "/v1/merchant-transfers", "/v1/checkout/webhooks", "/v1/billing/webhooks", "/v1/billing/setup", "/v1/billing/monthly", "/v1/trial/extensions", "/v1/stripe/status", "/v1/stripe/onboarding-link", "/v1/payments/webhooks")
                 for method, op in ops.items() for status in op["responses"] if status != "500"}
     assert expected <= covered, expected - covered
     print(f"Verified {len(seen)} responses and {len(covered)} documented operation/status pairs")

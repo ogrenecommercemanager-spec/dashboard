@@ -35,6 +35,7 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
         "checkout_orders",
         "delegated_agent_grants",
         "fulfillment_work",
+        "inventory_movements",
         "invitations",
         "memberships",
         "merchant_transfers",
@@ -80,6 +81,16 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
         for (name, read, insert, update, reference) in columns {
             let column = name.as_str();
             let may_insert = match table.as_str() {
+                "inventory_movements" => matches!(
+                    column,
+                    "business_id"
+                        | "product_id"
+                        | "actor_id"
+                        | "request_id"
+                        | "before_stock"
+                        | "after_stock"
+                        | "version"
+                ),
                 "payment_exceptions" => matches!(
                     column,
                     "business_id"
@@ -221,7 +232,8 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
                 "businesses" | "orders" | "order_items" | "outbox_events" => true,
                 _ => false,
             };
-            let may_update = (table == "payment_exceptions" && column == "fee_refund")
+            let may_update = (table == "checkout_offers" && column == "stock")
+                || (table == "payment_exceptions" && column == "fee_refund")
                 || (table == "merchant_transfers"
                     && matches!(column, "provider_id" | "confirmed_at"))
                 || (table == "fulfillment_work" && column == "canceled_at")

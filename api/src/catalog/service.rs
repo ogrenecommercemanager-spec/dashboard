@@ -61,6 +61,7 @@ pub enum Failure {
     Forbidden,
     Missing,
     Duplicate,
+    Conflict,
     Database,
 }
 impl From<sqlx::Error> for Failure {
@@ -146,4 +147,67 @@ pub async fn listing(pool: &PgPool, input: Listing) -> Result<repository::Public
     repository::public_product(pool, &input.store, &input.sku)
         .await?
         .ok_or(Failure::Missing)
+}
+
+#[derive(serde::Serialize)]
+pub struct Inventory {
+    version: Uuid,
+    available: i32,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Adjustment {
+    version: Uuid,
+    available: i32,
+    delta: i32,
+}
+
+pub async fn inventory(
+    pool: &PgPool,
+    ctx: &crate::tenancy::Context,
+    id: Uuid,
+    change: Option<Adjustment>,
+) -> Result<Inventory, Failure> {
+    let mut tx = crate::telemetry::begin(pool).await?;
+    crate::tenancy::set_context(&mut tx, &ctx.subject, ctx.business).await?;
+    if !crate::tenancy::allowed(&mut tx, &ctx.subject, ctx.business, "inventory.adjust").await? {
+        return Err(Failure::Forbidden);
+    }
+    if let Some(input) = &change {
+        if input.available < 0 || input.delta == 0 || input.delta == i32::MIN {
+            return Err(Failure::Invalid);
+        }
+        repository::lock_stock(&mut tx, ctx.business, ctx.request_id).await?;
+    }
+    let current = repository::stock(&mut tx, ctx.business, id)
+        .await?
+        .ok_or(Failure::Missing)?;
+    let available = i32::try_from(i64::from(current.stock) - current.committed)
+        .map_err(|_| Failure::Database)?;
+    if available < 0 {
+        return Err(Failure::Database);
+    }
+    let mut result = Inventory {
+        version: current.version,
+        available,
+    };
+    if let Some(input) = change {
+        if input.version != current.version || input.available != available {
+            return Err(Failure::Conflict);
+        }
+        let stock = current
+            .stock
+            .checked_add(input.delta)
+            .ok_or(Failure::Invalid)?;
+        if i64::from(stock) < current.committed {
+            return Err(Failure::Invalid);
+        }
+        result.version = repository::set_stock(&mut tx, ctx.business, id, current.version, stock)
+            .await?
+            .ok_or(Failure::Conflict)?;
+        result.available += input.delta;
+    }
+    tx.commit().await?;
+    Ok(result)
 }
