@@ -513,8 +513,23 @@ def owners(port):
     print(f"Verified {len(seen)} owner-mode responses including foreign reads and writes")
 
 
+def check_push_preferences(port):
+    path = "/v1/notifications/ios"
+    # Compose seeds a disabled pairing for owner A in api/local/contract_device.sql.
+    off = {"device": "90000000-0000-4000-8000-000000000001",
+           "orders": False, "fulfillment": False, "management": False}
+    check(port, "POST", path, 401, off, token=None)
+    check(port, "POST", path, 400, {**off, "device": "invalid"})
+    check(port, "POST", path, 403, off, token="b", business=B)
+    check(port, "POST", path, 403, {**off, "device": str(uuid4())})
+    for choices in ({**off, "orders": True, "fulfillment": True}, off):
+        saved, _ = check(port, "POST", path, 200, choices)
+        assert saved == choices
+
+
 def run(port):
     validate(SPEC)
+    check_push_preferences(port)
     for method, path in [("GET", PRODUCTS), ("POST", PRODUCTS),
                          ("PATCH", PRODUCTS + "/" + str(uuid4())), ("POST", ORDERS)]:
         check(port, method, path, 401, {}, token=None)
