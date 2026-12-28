@@ -133,6 +133,133 @@ struct Appointment: Codable {
 struct ActionReceipt: Codable {
     let id: String
 }
+struct StripeStatus: Codable {
+    let status: String
+    let payout_warning_at: String?
+    let payment_ready: Bool
+}
+struct StripeLink: Codable {
+    let url: String
+}
+struct StripeReceipt: Codable {
+    let received: Bool
+}
+struct PricingReview: Codable {
+    let revision: Int32
+    let side: String
+    let commerce: Bool
+    let active: String
+    let pending: String
+    let proposer: String
+    let trial_revision: Int32
+    let trial_active: Bool
+    let trial_end: String
+    let permanent_free: Bool
+    let scheduled: Bool
+    let promo_end: String
+    let can_transfer: Bool
+    let payment_issue: String
+}
+struct PricingCommand: Codable {
+    let revision: Int32
+    let action: String
+    let plan: String
+}
+struct TrialExtension: Codable {
+    let revision: Int32
+    let days: Int32
+}
+struct TrialResult: Codable {
+    let revision: Int32
+    let end: String
+}
+struct BillingSetup: Codable {
+    let state: String
+    let url: String
+}
+struct CheckoutRequest: Codable {
+    let order_id: String
+    let shipped: Bool?
+    let paid_only: Bool?
+    let sellable_total: Int32?
+}
+struct CheckoutResult: Codable {
+    let paid: Bool
+    let url: String
+    let total: Int32
+    let merchandise: Int32
+    let discount: Int32
+    let shipping: Int32
+    let tax: Int32
+    let rate: Int32
+    let fee: Int32
+    let refunded: Int32
+    let quantity: Int32
+    let restocked: Int32
+    let shipped: Bool
+    let shipping_known: Bool
+    let credit_until: String
+}
+struct MonthlyConsent: Codable {
+    let revision: Int32
+    let trial_revision: Int32
+}
+struct MonthlyInvoice: Codable {
+    let reference: String
+    let cents: Int32
+    let paid_on: String
+    let period: String
+}
+struct MonthlyBilling: Codable {
+    let access: String
+    let state: String
+    let monthly_cents: Int32
+    let next_due: String
+    let invoices: [MonthlyInvoice]
+}
+struct RefundOrderInput: Codable {
+    let order_id: String
+    let prior: Int32
+    let amount: Int32
+    let units: Int32?
+    let expect_credit: Bool?
+}
+struct MonthlyStatementInput: Codable {
+    let year: Int32
+    let month: Int32
+}
+struct MonthlyStatementResult: Codable {
+    let period: String
+    let sales: String
+    let refunds: String
+    let subscriptions: String
+    let fees: String
+    let credits: String
+    let merchant_cost: String
+    let proceeds: String
+    let oem_cost: String
+    let earnings: String
+    let side: String
+    let needs_review: Bool
+    let transfers: String
+    let losses: String
+}
+struct SendMerchantTransferInput: Codable {
+    let request_id: String
+    let cents: Int32
+    let reason: String
+}
+struct SendMerchantTransferResult: Codable {
+    let reference: String
+    let cents: Int32
+}
+struct PublicProduct: Codable {
+    let sku: String
+    let name: String
+    let unit_price_minor: Int32
+    let currency: String
+    let in_stock: Bool
+}
 
 func listProductsPage(baseURL: URL, token: String, business: UUID, cursor: UUID? = nil,
                       limit: Int = 25) async throws -> (items: [Product], nextCursor: UUID?) {
@@ -429,4 +556,192 @@ func appointOwner(baseURL: URL, token: String, business: UUID, input: Appointmen
         throw try JSONDecoder().decode(APIError.self, from: data)
     }
     return try JSONDecoder().decode(ActionReceipt.self, from: data)
+}
+
+func stripeStatus(baseURL: URL, token: String, business: UUID) async throws -> StripeStatus {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/stripe/status"))
+    request.httpMethod = "GET"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    request.setValue(business.uuidString, forHTTPHeaderField: "X-Business-Id")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(StripeStatus.self, from: data)
+}
+
+func stripeOnboardingLink(baseURL: URL, token: String, business: UUID) async throws -> StripeLink {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/stripe/onboarding-link"))
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    request.setValue(business.uuidString, forHTTPHeaderField: "X-Business-Id")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(StripeLink.self, from: data)
+}
+
+func pricingReview(baseURL: URL, token: String, business: UUID) async throws -> PricingReview {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/pricing"))
+    request.httpMethod = "GET"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    request.setValue(business.uuidString, forHTTPHeaderField: "X-Business-Id")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(PricingReview.self, from: data)
+}
+
+func reviewPricing(baseURL: URL, token: String, business: UUID, input: PricingCommand) async throws -> PricingReview {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/pricing"))
+    request.httpMethod = "POST"
+    request.httpBody = try JSONEncoder().encode(input)
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    request.setValue(business.uuidString, forHTTPHeaderField: "X-Business-Id")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(PricingReview.self, from: data)
+}
+
+func extendTrial(baseURL: URL, token: String, business: UUID, input: TrialExtension) async throws -> TrialResult {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/trial/extensions"))
+    request.httpMethod = "POST"
+    request.httpBody = try JSONEncoder().encode(input)
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    request.setValue(business.uuidString, forHTTPHeaderField: "X-Business-Id")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(TrialResult.self, from: data)
+}
+
+func billingStatus(baseURL: URL, token: String, business: UUID) async throws -> BillingSetup {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/billing/setup"))
+    request.httpMethod = "GET"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    request.setValue(business.uuidString, forHTTPHeaderField: "X-Business-Id")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(BillingSetup.self, from: data)
+}
+
+func startBillingSetup(baseURL: URL, token: String, business: UUID) async throws -> BillingSetup {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/billing/setup"))
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    request.setValue(business.uuidString, forHTTPHeaderField: "X-Business-Id")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(BillingSetup.self, from: data)
+}
+
+func startCheckout(baseURL: URL, token: String, business: UUID, input: CheckoutRequest) async throws -> CheckoutResult {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/checkout"))
+    request.httpMethod = "POST"
+    request.httpBody = try JSONEncoder().encode(input)
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    request.setValue(business.uuidString, forHTTPHeaderField: "X-Business-Id")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(CheckoutResult.self, from: data)
+}
+
+func monthlyBilling(baseURL: URL, token: String, business: UUID) async throws -> MonthlyBilling {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/billing/monthly"))
+    request.httpMethod = "GET"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    request.setValue(business.uuidString, forHTTPHeaderField: "X-Business-Id")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(MonthlyBilling.self, from: data)
+}
+
+func scheduleMonthly(baseURL: URL, token: String, business: UUID, input: MonthlyConsent) async throws -> MonthlyBilling {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/billing/monthly"))
+    request.httpMethod = "POST"
+    request.httpBody = try JSONEncoder().encode(input)
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    request.setValue(business.uuidString, forHTTPHeaderField: "X-Business-Id")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(MonthlyBilling.self, from: data)
+}
+
+func refundOrder(baseURL: URL, token: String, business: UUID, input: RefundOrderInput) async throws -> CheckoutResult {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/refunds"))
+    request.httpMethod = "POST"
+    request.httpBody = try JSONEncoder().encode(input)
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    request.setValue(business.uuidString, forHTTPHeaderField: "X-Business-Id")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(CheckoutResult.self, from: data)
+}
+
+func monthlyStatement(baseURL: URL, token: String, business: UUID, input: MonthlyStatementInput) async throws -> MonthlyStatementResult {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/statements"))
+    request.httpMethod = "POST"
+    request.httpBody = try JSONEncoder().encode(input)
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    request.setValue(business.uuidString, forHTTPHeaderField: "X-Business-Id")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(MonthlyStatementResult.self, from: data)
+}
+
+func sendMerchantTransfer(baseURL: URL, token: String, business: UUID, input: SendMerchantTransferInput) async throws -> SendMerchantTransferResult {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/merchant-transfers"))
+    request.httpMethod = "POST"
+    request.httpBody = try JSONEncoder().encode(input)
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    request.setValue(business.uuidString, forHTTPHeaderField: "X-Business-Id")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(SendMerchantTransferResult.self, from: data)
+}
+
+func getPublicProduct(baseURL: URL, store: String, sku: String) async throws -> PublicProduct {
+    let url = baseURL.appendingPathComponent("v1/storefront/product")
+    guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { throw URLError(.badURL) }
+    parts.queryItems = [URLQueryItem(name: "store", value: store), URLQueryItem(name: "sku", value: sku)]
+    guard let endpoint = parts.url else { throw URLError(.badURL) }
+    let (data, response) = try await URLSession.shared.data(from: endpoint)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(PublicProduct.self, from: data)
 }

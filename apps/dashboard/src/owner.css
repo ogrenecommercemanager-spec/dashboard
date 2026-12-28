@@ -25,3 +25,12 @@ body:has(.owner) {background:#f3f6f4}
 .request-ref {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 14px;color:#526660}
 .request-ref code {user-select:all;font-size:12px}
 .request-ref button {font-size:13px;padding:6px 10px}
+
+.owner .sandbox-note {padding:14px 16px; background:#fff6dc; color:#664813; border-radius:10px}
+.owner [aria-label="Payments"] h2 small {font-size:14px; letter-spacing:0; font-weight:500; color:#46645c}
+.owner .offer-preview h2 small {font:500 14px system-ui;letter-spacing:0;color:#416556}
+.owner .offer-line {display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;border-top:1px solid #dae3de;padding:12px 0}
+.owner .offer-preview small {color:#415d52}
+.owner .statement form {display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.owner .statement dd {margin:0;font-variant-numeric:tabular-nums;font-weight:600}
+.owner .statement .offer-line:last-child {color:#135943;font-weight:700}

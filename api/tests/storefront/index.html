@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Candle shop</title>
+<style>
+body{background:#faf7ee;color:#233f33;font:18px system-ui;margin:10vh auto;max-width:32rem;padding:2rem}
+main{border-block:1px solid #b7bcac;padding:2rem 0}
+h1{font:3rem Georgia;margin:.5rem 0}strong{font-size:1.5rem}
+span{float:right;padding:.35rem .8rem;background:#d8ead9;border-radius:2rem}
+span[data-out=true]{background:#f2dec9}
+</style>
+<main><small>HANDPOURED CANDLES</small><h1>Loading…</h1><strong></strong><span role="status"></span></main>
+<script type="module">
+import { getPublicProduct } from '/client.js'
+const title = document.querySelector('h1')
+try {
+  const product = await getPublicProduct(location.hash === '#birch' ? 'birch' : 'cedar', 'CANDLE')
+  title.textContent = product.name
+  document.querySelector('strong').textContent = new Intl.NumberFormat('en-US',
+    {style:'currency',currency:product.currency}).format(product.unit_price_minor / 100)
+  const badge = document.querySelector('span')
+  badge.dataset.out = String(!product.in_stock)
+  badge.textContent = product.in_stock ? 'In stock' : 'Out of stock'
+} catch {
+  title.textContent = 'Product unavailable'
+}
+</script></html>

@@ -1,6 +1,8 @@
 # PRD 04 · Start Wave B with Stripe Connect
 
-## Paste into the next session
+> **Historical kickoff only.** The original sequence below was superseded by the [14-tracer plan](prd-04-plan.md). Use the [closeout](prd-04-closeout.md) and [PRD 05 handoff](prd-05-handoff.md) for current work.
+
+## Original kickoff prompt
 
 > Resume OEM after PRD 03. Check the merge and CI status of codex/tb031 against origin/main and preserve all existing worktrees. Read AGENTS.md, README.md, docs/architecture, docs/decisions, the PRD 03 closeout and this handoff. Read the original Wave B roadmap and PRDs 04 and 05 together. Propose a coordinated tracer plan, then work on TB-04.1 only using synthetic businesses and Stripe sandbox data. Demonstrate readiness changing through a verified event and default denial for an unready business. Report actual evidence and stop on a failing acceptance test. Keep live payments and production changes out of scope.
 

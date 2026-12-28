@@ -8,6 +8,22 @@ ROOT = Path(__file__).resolve().parents[2]
 # Alternatives describe different request shapes, never a fallback permission.
 # Identity operations act on the authenticated subject, irrespective of store.
 ROUTES = {
+    "POST /v1/trial/extensions": "pricing.operator",
+    "GET /v1/billing/monthly": "payments.settings",
+    "POST /v1/billing/monthly": "payments.settings",
+    "GET /v1/billing/setup": "payments.settings",
+    "POST /v1/billing/setup": "payments.settings",
+    "POST /v1/refunds": "payments.settings",
+    "POST /v1/statements": "payments.settings pricing.operator",
+    "POST /v1/merchant-transfers": "pricing.operator",
+    "POST /v1/checkout": "payments.settings",
+    "POST /v1/billing/webhooks": "stripe.signature",
+    "POST /v1/checkout/webhooks": "stripe.signature",
+    "GET /v1/pricing": "payments.settings pricing.operator",
+    "POST /v1/pricing": "payments.settings pricing.operator",
+    "GET /v1/stripe/status": "payments.settings",
+    "POST /v1/stripe/onboarding-link": "payments.settings",
+    "POST /v1/payments/webhooks": "stripe.signature",
     "GET /v1/me": "identity",
     "DELETE /v1/me": "identity",
     "GET /v1/businesses": "identity",
@@ -77,20 +93,31 @@ def inventory(source):
     return result
 
 
+PUBLIC = {"GET /v1/storefront/product"}
+
+
 def validate_policy():
     source = "\n".join(file.read_text() for file in sorted((ROOT / "api/src").rglob("*.rs")))
-    same("Axum", inventory(source), set(ROUTES) | EXCEPTIONS)
+    same("Axum", inventory(source), set(ROUTES) | PUBLIC | EXCEPTIONS)
     paths = json.loads((ROOT / "packages/contracts/openapi.json").read_text())["paths"]
     ops = {method.upper()+" "+path: op for path, methods in paths.items() for method, op in methods.items()}
-    same("OpenAPI", set(ops), set(ROUTES))
+    same("OpenAPI", set(ops), set(ROUTES) | PUBLIC)
     fixture = json.loads((ROOT / "api/src/team/policy-v1.json").read_text())
     same("Roles", set(fixture), set(ROLES))
     for role, actions in ROLES.items():
         same(role, set(fixture[role]), actions)
     actions = {action for rule in ROUTES.values() for action in rule.split()}
-    same("Capabilities", actions - ACCOUNT - {AGENT}, ROLES["owner"] - {"payments.settings"})
+    same("Capabilities", actions - ACCOUNT - {AGENT, "stripe.signature", "pricing.operator"}, ROLES["owner"])
     for route, op in ops.items():
         scope = [p for p in op["parameters"] if p["name"].lower() == "x-business-id"]
+        if route in PUBLIC:
+            if scope or op.get("security") != [] or op["operationId"] != "getPublicProduct":
+                raise ValueError("Unexpected public listing contract")
+            continue
+        if ROUTES[route] == "stripe.signature":
+            if scope or op.get("security") != [{"stripeSignature": []}] or "401" not in op["responses"]:
+                raise ValueError("Missing signed provider boundary")
+            continue
         if ROUTES[route] in ACCOUNT:
             if scope:
                 raise ValueError("Unexpected business scope on " + route)
@@ -103,4 +130,4 @@ def validate_policy():
 
 if __name__ == "__main__":
     validate_policy()
-    print(f"Reviewed {len(ROUTES)} API operations and {len(EXCEPTIONS)} infrastructure/demo operations")
+    print(f"Reviewed {len(ROUTES) + len(PUBLIC)} API operations and {len(EXCEPTIONS)} infrastructure/demo operations")

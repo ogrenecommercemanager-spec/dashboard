@@ -316,3 +316,5 @@ async fn reject_ambiguous_business_scope(admin: PgPool) {
         assert_eq!(app.oneshot(req).await.unwrap().status(), 400);
     }
 }
+#[path = "tenant_isolation/storefront.rs"]
+mod storefront;

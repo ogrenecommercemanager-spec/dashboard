@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "OEM local merchant API",
-    "version": "0.10.0"
+    "version": "0.12.0"
   },
   "paths": {
     "/v1/products": {
@@ -1387,6 +1387,1091 @@
           }
         }
       }
+    },
+    "/v1/stripe/status": {
+      "get": {
+        "operationId": "stripeStatus",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Owner-only sandbox eligibility for merchant payments",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StripeStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/stripe/onboarding-link": {
+      "post": {
+        "operationId": "stripeOnboardingLink",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Single-use Stripe sandbox link. Never cache or log this response.",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StripeLink"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/payments/webhooks": {
+      "post": {
+        "operationId": "stripeWebhook",
+        "security": [
+          {
+            "stripeSignature": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Verified Stripe thin event delivery",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StripeReceipt"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "description": "Provider only. Sign the original request bytes. No bearer or business header."
+      }
+    },
+    "/v1/pricing": {
+      "get": {
+        "operationId": "pricingReview",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Sandbox v1 monthly, sales or hybrid. Empty strings denote absent terms. Acceptance takes effect immediately.",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PricingReview"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "reviewPricing",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Sandbox v1 monthly, sales or hybrid. Empty strings denote absent terms. Acceptance takes effect immediately.",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PricingReview"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PricingCommand"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/trial/extensions": {
+      "post": {
+        "operationId": "extendTrial",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Assigned OEM reviewer only. Add 1 to 365 UTC days to the active trial at its current revision.",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrialExtension"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/billing/setup": {
+      "get": {
+        "operationId": "billingStatus",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Owner billing enrollment. State is not_required, required, pending, open or saved. Only open includes a temporary hosted URL.",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingSetup"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "startBillingSetup",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Owner billing enrollment. State is not_required, required, pending, open or saved. Only open includes a temporary hosted URL.",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingSetup"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/checkout": {
+      "post": {
+        "operationId": "startCheckout",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Owner test checkout. USD cents, rate in basis points. Empty URL while waiting for verified payment or after settlement.",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckoutRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/checkout/webhooks": {
+      "post": {
+        "operationId": "checkoutWebhook",
+        "security": [
+          {
+            "stripeSignature": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Signed connected account purchase or refund event acknowledged",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StripeReceipt"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "description": "Provider only. Sign the original request bytes. No bearer or business header."
+      }
+    },
+    "/v1/billing/webhooks": {
+      "post": {
+        "operationId": "billingWebhook",
+        "security": [
+          {
+            "stripeSignature": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Signed platform invoice event acknowledged",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StripeReceipt"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "description": "Provider only. Sign the original request bytes. No bearer or business header."
+      }
+    },
+    "/v1/billing/monthly": {
+      "get": {
+        "operationId": "monthlyBilling",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Owner monthly schedule and verified USD receipts. Next due is a UTC estimate. POST consents to recurring test billing.",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthlyBilling"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "scheduleMonthly",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Owner monthly schedule and verified USD receipts. Next due is a UTC estimate. POST consents to recurring test billing.",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthlyBilling"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MonthlyConsent"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/refunds": {
+      "post": {
+        "operationId": "refundOrder",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "refundOrder",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundOrderInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/statements": {
+      "post": {
+        "operationId": "monthlyStatement",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "monthlyStatement",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthlyStatementResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MonthlyStatementInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/merchant-transfers": {
+      "post": {
+        "operationId": "sendMerchantTransfer",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "sendMerchantTransfer",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendMerchantTransferResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendMerchantTransferInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/storefront/product": {
+      "get": {
+        "operationId": "getPublicProduct",
+        "security": [],
+        "parameters": [
+          {
+            "name": "store",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "query"
+          },
+          {
+            "name": "sku",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Published local SKU. Safe to retry once on transient failure.",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProduct"
+                },
+                "example": {
+                  "sku": "CANDLE",
+                  "name": "Cedar Candle",
+                  "unit_price_minor": 1800,
+                  "currency": "USD",
+                  "in_stock": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1400,6 +2485,11 @@
         "type": "http",
         "scheme": "bearer",
         "description": "Opaque short-lived grant for a single product description. Never use a Firebase token here."
+      },
+      "stripeSignature": {
+        "type": "apiKey",
+        "name": "Stripe-Signature",
+        "in": "header"
       }
     },
     "responses": {
@@ -2082,6 +3172,560 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "StripeStatus": {
+        "type": "object",
+        "required": [
+          "status",
+          "payment_ready"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "disconnected",
+              "pending",
+              "restricted",
+              "ready",
+              "unknown"
+            ]
+          },
+          "payout_warning_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "payment_ready": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StripeLink": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StripeReceipt": {
+        "type": "object",
+        "required": [
+          "received"
+        ],
+        "properties": {
+          "received": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PricingReview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revision",
+          "side",
+          "commerce",
+          "active",
+          "pending",
+          "proposer",
+          "trial_revision",
+          "trial_active",
+          "trial_end",
+          "permanent_free",
+          "scheduled",
+          "promo_end",
+          "can_transfer",
+          "payment_issue"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "side": {
+            "type": "string"
+          },
+          "commerce": {
+            "type": "boolean"
+          },
+          "active": {
+            "type": "string"
+          },
+          "pending": {
+            "type": "string"
+          },
+          "proposer": {
+            "type": "string"
+          },
+          "trial_revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "trial_active": {
+            "type": "boolean"
+          },
+          "trial_end": {
+            "type": "string"
+          },
+          "permanent_free": {
+            "type": "boolean"
+          },
+          "scheduled": {
+            "type": "boolean"
+          },
+          "promo_end": {
+            "type": "string"
+          },
+          "can_transfer": {
+            "type": "boolean"
+          },
+          "payment_issue": {
+            "type": "string"
+          }
+        }
+      },
+      "PricingCommand": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revision",
+          "action",
+          "plan"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "action": {
+            "type": "string"
+          },
+          "plan": {
+            "type": "string"
+          }
+        }
+      },
+      "TrialExtension": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revision",
+          "days"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "days": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "TrialResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revision",
+          "end"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "end": {
+            "type": "string"
+          }
+        }
+      },
+      "BillingSetup": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "url"
+        ],
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "CheckoutRequest": {
+        "description": "Set paid_only to retrieve a paid order without preparing a session. Set shipped to record dispatch or classify a legacy order, or sellable_total to confirm cumulative sellable returns.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "order_id"
+        ],
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "shipped": {
+            "type": "boolean"
+          },
+          "paid_only": {
+            "type": "boolean"
+          },
+          "sellable_total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CheckoutResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "paid",
+          "url",
+          "total",
+          "merchandise",
+          "discount",
+          "shipping",
+          "tax",
+          "rate",
+          "fee",
+          "refunded",
+          "quantity",
+          "restocked",
+          "shipped",
+          "shipping_known",
+          "credit_until"
+        ],
+        "properties": {
+          "paid": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "merchandise": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "discount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "shipping": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tax": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rate": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fee": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "refunded": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Verified cumulative buyer refunds in USD cents"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "restocked": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "shipped": {
+            "type": "boolean"
+          },
+          "shipping_known": {
+            "type": "boolean"
+          },
+          "credit_until": {
+            "description": "Exclusive fee credit deadline in Unix milliseconds as a decimal string, or zero before verified capture.",
+            "type": "string"
+          }
+        }
+      },
+      "MonthlyConsent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "revision",
+          "trial_revision"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "trial_revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "MonthlyInvoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reference",
+          "cents",
+          "paid_on",
+          "period"
+        ],
+        "properties": {
+          "reference": {
+            "type": "string"
+          },
+          "cents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "paid_on": {
+            "type": "string"
+          },
+          "period": {
+            "type": "string"
+          }
+        }
+      },
+      "MonthlyBilling": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "access",
+          "state",
+          "monthly_cents",
+          "next_due",
+          "invoices"
+        ],
+        "properties": {
+          "access": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "monthly_cents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "next_due": {
+            "type": "string"
+          },
+          "invoices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonthlyInvoice"
+            }
+          }
+        }
+      },
+      "RefundOrderInput": {
+        "description": "Optional units are additional unshipped units to release on a partial refund. Zero means money only. Full unshipped refunds release all remaining units. expect_credit rejects stale fee terms for new requests.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "order_id",
+          "prior",
+          "amount"
+        ],
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "prior": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "units": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "expect_credit": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MonthlyStatementInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "year",
+          "month"
+        ],
+        "properties": {
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "month": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "MonthlyStatementResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "period",
+          "sales",
+          "refunds",
+          "subscriptions",
+          "fees",
+          "credits",
+          "merchant_cost",
+          "proceeds",
+          "oem_cost",
+          "earnings",
+          "side",
+          "needs_review",
+          "transfers",
+          "losses"
+        ],
+        "properties": {
+          "period": {
+            "type": "string"
+          },
+          "sales": {
+            "type": "string"
+          },
+          "refunds": {
+            "type": "string"
+          },
+          "subscriptions": {
+            "type": "string"
+          },
+          "fees": {
+            "type": "string"
+          },
+          "credits": {
+            "type": "string"
+          },
+          "merchant_cost": {
+            "type": "string"
+          },
+          "proceeds": {
+            "type": "string"
+          },
+          "oem_cost": {
+            "type": "string"
+          },
+          "earnings": {
+            "type": "string"
+          },
+          "side": {
+            "type": "string"
+          },
+          "needs_review": {
+            "type": "boolean"
+          },
+          "transfers": {
+            "type": "string"
+          },
+          "losses": {
+            "type": "string"
+          }
+        }
+      },
+      "SendMerchantTransferInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request_id",
+          "cents",
+          "reason"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "SendMerchantTransferResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reference",
+          "cents"
+        ],
+        "properties": {
+          "reference": {
+            "type": "string"
+          },
+          "cents": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PublicProduct": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sku",
+          "name",
+          "unit_price_minor",
+          "currency",
+          "in_stock"
+        ],
+        "properties": {
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unit_price_minor": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD"
+            ]
+          },
+          "in_stock": {
+            "type": "boolean"
           }
         }
       }

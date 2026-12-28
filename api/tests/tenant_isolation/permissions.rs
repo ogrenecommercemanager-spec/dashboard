@@ -24,14 +24,34 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
         "agent_controls",
         "agent_events",
         "audit_events",
+        "billing_exemptions",
+        "billing_failures",
+        "billing_notices",
+        "billing_reviews",
+        "billing_schedules",
+        "billing_setup",
         "businesses",
+        "checkout_offers",
+        "checkout_orders",
         "delegated_agent_grants",
+        "fulfillment_work",
         "invitations",
         "memberships",
+        "merchant_transfers",
         "order_items",
         "orders",
         "outbox_events",
+        "payment_exceptions",
+        "payment_ledger",
+        "pricing_access",
+        "pricing_events",
+        "product_variants",
         "products",
+        "refund_requests",
+        "statement_inputs",
+        "stripe_accounts",
+        "stripe_events",
+        "trial_events",
         "users",
     ];
     assert_eq!(
@@ -60,6 +80,87 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
         for (name, read, insert, update, reference) in columns {
             let column = name.as_str();
             let may_insert = match table.as_str() {
+                "payment_exceptions" => matches!(
+                    column,
+                    "business_id"
+                        | "account"
+                        | "reference"
+                        | "kind"
+                        | "order_id"
+                        | "amount"
+                        | "fee_id"
+                        | "credit"
+                ),
+                "fulfillment_work" => matches!(column, "business_id" | "order_id"),
+                "merchant_transfers" => matches!(
+                    column,
+                    "business_id" | "request_id" | "actor_id" | "destination" | "cents" | "reason"
+                ),
+                "refund_requests" => matches!(
+                    column,
+                    "units"
+                        | "business_id"
+                        | "order_id"
+                        | "prior"
+                        | "amount"
+                        | "actor_id"
+                        | "fee_id"
+                        | "fee_credit"
+                ),
+                "billing_failures" => {
+                    matches!(column, "business_id" | "invoice_id" | "period_start")
+                }
+                "billing_notices" => matches!(
+                    column,
+                    "business_id" | "period_start" | "stage" | "actor_id"
+                ),
+                "billing_schedules" => matches!(
+                    column,
+                    "business_id"
+                        | "actor_id"
+                        | "request_id"
+                        | "price_id"
+                        | "first_due"
+                        | "monthly_cents"
+                ),
+                "payment_ledger" => matches!(
+                    column,
+                    "business_id"
+                        | "subscription_id"
+                        | "period_start"
+                        | "paid_at"
+                        | "scope"
+                        | "action"
+                        | "provider_id"
+                        | "order_id"
+                        | "amount_minor"
+                        | "event_id"
+                ),
+                "checkout_orders" => matches!(
+                    column,
+                    "business_id"
+                        | "order_id"
+                        | "product_id"
+                        | "quantity"
+                        | "account"
+                        | "merchandise"
+                        | "discount"
+                        | "shipping"
+                        | "tax"
+                        | "rate"
+                        | "fee"
+                ),
+                "billing_setup" => matches!(
+                    column,
+                    "business_id" | "customer_id" | "session_id" | "request_id"
+                ),
+                "stripe_accounts" => {
+                    matches!(column, "business_id" | "provider_account_id" | "request_id")
+                }
+                "stripe_events" => matches!(
+                    column,
+                    "event_id" | "provider_account_id" | "request_id" | "result"
+                ),
                 "agent_controls" => true,
                 "agent_events" => matches!(
                     column,
@@ -88,6 +189,21 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
                 "memberships" => {
                     matches!(column, "id" | "user_id" | "business_id" | "role" | "status")
                 }
+                "trial_events" => matches!(
+                    column,
+                    "business_id" | "revision" | "actor_id" | "request_id" | "ends_at"
+                ),
+                "pricing_events" => matches!(
+                    column,
+                    "business_id"
+                        | "revision"
+                        | "actor_id"
+                        | "side"
+                        | "action"
+                        | "plan"
+                        | "variant"
+                        | "request_id"
+                ),
                 "products" => matches!(
                     column,
                     "id" | "business_id" | "name" | "slug" | "unit_price_minor" | "currency"
@@ -105,8 +221,30 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
                 "businesses" | "orders" | "order_items" | "outbox_events" => true,
                 _ => false,
             };
-            let may_update = (table == "users"
-                && matches!(column, "closed_at" | "closed_request_id"))
+            let may_update = (table == "payment_exceptions" && column == "fee_refund")
+                || (table == "merchant_transfers"
+                    && matches!(column, "provider_id" | "confirmed_at"))
+                || (table == "fulfillment_work" && column == "canceled_at")
+                || (table == "refund_requests" && matches!(column, "refund_id" | "fee_refund_id"))
+                || (table == "billing_schedules" && column == "subscription_id")
+                || (table == "checkout_orders"
+                    && matches!(
+                        column,
+                        "restocked"
+                            | "shipped"
+                            | "released_at"
+                            | "session_id"
+                            | "paid_intent"
+                            | "event_id"
+                    ))
+                || (table == "billing_setup"
+                    && matches!(column, "method_id" | "session_id" | "request_id"))
+                || (table == "users" && matches!(column, "closed_at" | "closed_request_id"))
+                || (table == "stripe_accounts"
+                    && matches!(
+                        column,
+                        "state" | "checked_at" | "request_id" | "payout_warning_at"
+                    ))
                 || (table == "businesses" && column == "primary_owner_id")
                 || (table == "agent_controls" && column == "mode")
                 || (table == "delegated_agent_grants" && column == "revoked_at")
@@ -475,4 +613,56 @@ async fn pooled_directory_does_not_confer_owner_rights(admin: PgPool) {
             .await
             .unwrap();
     assert_eq!(price, 900);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn connect_owner_and_signed_event_scopes_do_not_leak(admin: PgPool) {
+    let pool = setup(&admin).await;
+    let mut db = pool.acquire().await.unwrap();
+    let mut tx = db.begin().await.unwrap();
+    context(&mut tx, A, A).await;
+    sqlx::query("INSERT INTO stripe_accounts(business_id,provider_account_id,request_id) VALUES ($1,'acct_A',gen_random_uuid())")
+        .bind(A.business).execute(&mut *tx).await.unwrap();
+    assert_eq!(
+        sqlx::query("UPDATE stripe_accounts SET state='ready'")
+            .execute(&mut *tx)
+            .await
+            .unwrap()
+            .rows_affected(),
+        0
+    );
+    tx.commit().await.unwrap();
+    for (actor, scope, count) in [(B, A, 0_i64), (B, B, 0), (A, B, 0), (A, A, 1)] {
+        let mut tx = db.begin().await.unwrap();
+        context(&mut tx, actor, scope).await;
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM stripe_accounts")
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap(),
+            count
+        );
+        tx.commit().await.unwrap();
+    }
+    let mut tx = db.begin().await.unwrap();
+    sqlx::query("SELECT set_config('app.stripe_account','acct_A',true)")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(
+        sqlx::query("UPDATE stripe_accounts SET state='restricted'")
+            .execute(&mut *tx)
+            .await
+            .unwrap()
+            .rows_affected(),
+        1
+    );
+    tx.commit().await.unwrap();
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM stripe_accounts")
+            .fetch_one(&mut *db)
+            .await
+            .unwrap(),
+        0
+    );
 }

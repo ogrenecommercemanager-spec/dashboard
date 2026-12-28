@@ -14,7 +14,7 @@ def field_types(field):
     if field['type'] == 'array':
         model = field['items']['$ref'].split('/')[-1]
         return model + '[]', '[' + model + ']'
-    return {'integer': ('number', 'Int32'), 'string': ('string', 'String')}[field['type']]
+    return {'boolean': ('boolean','Bool'), 'integer': ('number', 'Int32'), 'string': ('string', 'String')}[field['type']]
 
 
 for name, schema in spec['components']['schemas'].items():
@@ -29,6 +29,9 @@ for name, schema in spec['components']['schemas'].items():
 
 for path, operations in spec['paths'].items():
     for method, op in operations.items():
+        # Provider callbacks cannot be sent by merchant clients.
+        if op['security'] == [{'stripeSignature': []}]:
+            continue
         fn = op['operationId']
         header = 'X-Business-Id'
         scoped = any(p['name'] == header for p in op['parameters'])
@@ -36,6 +39,31 @@ for path, operations in spec['paths'].items():
         response = op['responses'][status]['content']['application/json']['schema']
         model = response.get('items', response)['$ref'].split('/')[-1]
         many = response.get('type') == 'array'
+        if fn == 'getPublicProduct':
+            assert method == 'get' and op['security'] == [] and model == 'PublicProduct'
+            assert [p['name'] for p in op['parameters'] if p['in']=='query' and p['required']] == ['store','sku']
+            ts += f"""
+export async function getPublicProduct(store: string, sku: string): Promise<PublicProduct> {{
+  const query = new URLSearchParams({{store, sku}});
+  const response = await fetch(`{path}?${{query}}`, {{credentials: 'omit', cache: 'no-store'}});
+  if (response.status !== {status}) throw await response.json() as APIError;
+  return response.json();
+}}
+"""
+            swift += f"""
+func getPublicProduct(baseURL: URL, store: String, sku: String) async throws -> PublicProduct {{
+    let url = baseURL.appendingPathComponent("{path[1:]}")
+    guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else {{ throw URLError(.badURL) }}
+    parts.queryItems = [URLQueryItem(name: "store", value: store), URLQueryItem(name: "sku", value: sku)]
+    guard let endpoint = parts.url else {{ throw URLError(.badURL) }}
+    let (data, response) = try await URLSession.shared.data(from: endpoint)
+    guard (response as? HTTPURLResponse)?.statusCode == {status} else {{
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }}
+    return try JSONDecoder().decode(PublicProduct.self, from: data)
+}}
+"""
+            continue
         if fn == 'listProducts':
             query = {p['name']: p['schema'] for p in op['parameters'] if p['in'] == 'query'}
             assert set(query) == {'limit', 'cursor'} and many and model == 'Product'

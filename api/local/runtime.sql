@@ -31,3 +31,52 @@ GRANT SELECT, INSERT(id,business_id,actor_id,grant_id,product_id,request_id,acti
  ON agent_events TO platform_runtime;
 GRANT UPDATE(primary_owner_id) ON businesses TO platform_runtime;
 GRANT UPDATE(closed_at,closed_request_id) ON users TO platform_runtime;
+
+GRANT SELECT, INSERT(business_id,provider_account_id,request_id), UPDATE(state,checked_at,request_id,payout_warning_at)
+ ON stripe_accounts TO platform_runtime;
+GRANT SELECT, INSERT(event_id,provider_account_id,request_id,result) ON stripe_events TO platform_runtime;
+GRANT SELECT ON pricing_access TO platform_runtime;
+GRANT SELECT, INSERT(business_id,revision,actor_id,side,action,plan,request_id)
+ ON pricing_events TO platform_runtime;
+GRANT SELECT, INSERT(business_id,revision,actor_id,request_id,ends_at) ON trial_events TO platform_runtime;
+GRANT SELECT, INSERT(business_id,customer_id,session_id,request_id), UPDATE(session_id,method_id,request_id) ON billing_setup TO platform_runtime;
+GRANT SELECT ON checkout_offers TO platform_runtime;
+GRANT SELECT, INSERT(business_id,order_id,product_id,quantity,account,merchandise,discount,shipping,tax,rate,fee),
+ UPDATE(session_id,paid_intent,event_id) ON checkout_orders TO platform_runtime;
+GRANT SELECT, INSERT(business_id,scope,action,provider_id,order_id,amount_minor,event_id) ON payment_ledger TO platform_runtime;
+GRANT SELECT ON billing_exemptions TO platform_runtime;
+GRANT SELECT, INSERT(business_id,actor_id,request_id,price_id,first_due,monthly_cents),
+ UPDATE(subscription_id) ON billing_schedules TO platform_runtime;
+GRANT INSERT(subscription_id,period_start,paid_at) ON payment_ledger TO platform_runtime;
+GRANT SELECT ON billing_failures,billing_reviews,billing_notices TO platform_runtime;
+GRANT INSERT(business_id,invoice_id,period_start) ON billing_failures TO platform_runtime;
+GRANT INSERT(business_id,period_start,stage,actor_id) ON billing_notices TO platform_runtime;
+GRANT SELECT, INSERT(business_id,order_id,prior,amount,actor_id,fee_id,fee_credit),
+ UPDATE(refund_id,fee_refund_id) ON refund_requests TO platform_runtime;
+GRANT INSERT(variant) ON pricing_events TO platform_runtime;
+GRANT SELECT ON statement_inputs TO platform_runtime;
+GRANT SELECT, INSERT(business_id,request_id,actor_id,destination,cents,reason),
+ UPDATE(provider_id,confirmed_at) ON merchant_transfers TO platform_runtime;
+GRANT SELECT,INSERT(business_id,order_id) ON fulfillment_work TO platform_runtime;
+GRANT UPDATE(released_at) ON checkout_orders TO platform_runtime;
+GRANT SELECT,INSERT(business_id,account,reference,kind,order_id,amount,fee_id,credit),UPDATE(fee_refund) ON payment_exceptions TO platform_runtime;
+
+GRANT UPDATE(shipped,restocked) ON checkout_orders TO platform_runtime;
+GRANT UPDATE(canceled_at) ON fulfillment_work TO platform_runtime;
+GRANT INSERT(units) ON refund_requests TO platform_runtime;
+
+GRANT SELECT ON product_variants TO platform_runtime;
+-- Local fixture only. This bootstrap-owned view deliberately exposes just
+-- published fields for two fixed synthetic stores to anonymous reads.
+CREATE OR REPLACE VIEW demo_public_products WITH (security_barrier=true) AS
+ SELECT s.store,v.sku,p.name,p.unit_price_minor,p.currency,
+        f.stock > coalesce((SELECT sum(c.quantity-c.restocked)
+          FROM checkout_orders c WHERE c.business_id=v.business_id
+          AND c.product_id=v.product_id AND c.released_at IS NULL),0) AS in_stock
+ FROM (VALUES ('cedar','10000000-0000-4000-8000-000000000001'::uuid),
+              ('birch','10000000-0000-4000-8000-000000000002'::uuid)) s(store,business_id)
+ JOIN product_variants v USING(business_id)
+ JOIN checkout_offers f USING(business_id,product_id)
+ JOIN products p ON p.business_id=v.business_id AND p.id=v.product_id
+ WHERE v.published AND p.unit_price_minor>0 AND p.currency='USD';
+GRANT SELECT ON demo_public_products TO platform_runtime;

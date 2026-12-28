@@ -91,3 +91,19 @@ async fn write(state: AppState, ctx: Context, id: Option<Uuid>, input: Input) ->
         Err(e) => failure(ctx.request_id, e),
     }
 }
+
+pub async fn listing(
+    State(state): State<AppState>,
+    axum::Extension(id): axum::Extension<crate::error::RequestId>,
+    query: Result<Query<service::Listing>, QueryRejection>,
+) -> Response {
+    let result = match query {
+        Ok(Query(input)) => service::listing(&state.pool, input).await,
+        Err(_) => Err(Failure::Invalid),
+    };
+    let response = match result {
+        Ok(product) => Json(product).into_response(),
+        Err(error) => failure(id.0, error),
+    };
+    ([(axum::http::header::CACHE_CONTROL, "no-store")], response).into_response()
+}

@@ -21,6 +21,7 @@ fn configure(state: AppState, verifier: Option<crate::firebase::Verifier>) -> Ro
     let router = Router::new();
     let router = if state.local_only {
         router
+            .route("/v1/storefront/product", get(crate::catalog::listing))
             .route("/v1/orders", post(crate::orders::create))
             .route(
                 "/v1/products",
@@ -35,6 +36,32 @@ fn configure(state: AppState, verifier: Option<crate::firebase::Verifier>) -> Ro
     };
     let router = if let Some(auth) = verifier {
         assert!(state.local_only);
+        let router = router
+            .route(
+                "/v1/pricing",
+                get(crate::pricing::read).post(crate::pricing::write),
+            )
+            .route("/v1/trial/extensions", post(crate::pricing::extend))
+            .route(
+                "/v1/billing/setup",
+                get(crate::pricing::billing_status).post(crate::pricing::billing_setup),
+            )
+            .route(
+                "/v1/billing/monthly",
+                get(crate::pricing::history).post(crate::pricing::schedule),
+            )
+            .route("/v1/statements", post(crate::pricing::statement))
+            .route("/v1/merchant-transfers", post(crate::pricing::transfer))
+            .route("/v1/refunds", post(crate::checkout::refund_order))
+            .route("/v1/checkout", post(crate::checkout::start))
+            .route(
+                "/v1/billing/webhooks",
+                post(crate::checkout::invoice_webhook),
+            )
+            .route("/v1/checkout/webhooks", post(crate::checkout::webhook))
+            .route("/v1/stripe/status", get(crate::connect::status))
+            .route("/v1/stripe/onboarding-link", post(crate::connect::link))
+            .route("/v1/payments/webhooks", post(crate::connect::webhook));
         router
             .route(
                 "/v1/agent-grants",

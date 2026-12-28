@@ -128,3 +128,22 @@ pub async fn save(
     crate::telemetry::target(product.id);
     Ok(product)
 }
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Listing {
+    store: String,
+    sku: String,
+}
+
+pub async fn listing(pool: &PgPool, input: Listing) -> Result<repository::PublicProduct, Failure> {
+    if [&input.store, &input.sku]
+        .iter()
+        .any(|s| !(1..=64).contains(&s.chars().count()))
+    {
+        return Err(Failure::Invalid);
+    }
+    repository::public_product(pool, &input.store, &input.sku)
+        .await?
+        .ok_or(Failure::Missing)
+}

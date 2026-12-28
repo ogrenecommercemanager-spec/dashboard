@@ -46,6 +46,8 @@ test('switch businesses without carrying over catalog, draft or permissions', as
   await expect(line).toHaveCount(0);
   await expect(page.getByLabel('Price (USD)')).toHaveCount(0);
   await expect(draft).toHaveCount(0);
+  await expect(page.getByRole("region", {name: "Payments"})).toHaveCount(0);
+  await expect(page.getByRole("region", {name: "OEM pricing preview"})).toHaveCount(0);
   await expect(page.getByLabel('Staff email')).toHaveCount(0);
 
   await page.getByRole('combobox', { name: 'Business', exact: true }).selectOption({ label: 'Lake' });

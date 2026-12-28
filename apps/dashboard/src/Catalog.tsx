@@ -130,7 +130,7 @@ export function Catalog({ active, principal, onDenied }: {onDenied?:(reason:unkn
           </div>
         </fieldset>
       </form>
-      {permissions.includes('orders.draft') && <DraftOrderForm onDenied={onDenied} key={store.id} principal={principal} token={store.token} business={store.id} products={products.filter(p => p.unit_price_minor != null)} />}
+      {permissions.includes('orders.draft') && <DraftOrderForm checkout={!!active && permissions.includes('payments.settings')} onDenied={onDenied} key={store.id} principal={principal} token={store.token} business={store.id} products={products.filter(p => p.unit_price_minor != null)} />}
     </>}
     {error && <RequestError text={error}/>}
     {(busy || notice) && <p role="status">{busy ? 'Working…' : notice}</p>}
