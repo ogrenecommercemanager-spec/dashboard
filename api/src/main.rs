@@ -9,6 +9,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let migrate_only = match args.as_slice() {
         [] => false,
+        [command] if command == "reconcile" => false,
         [command] if command == "migrate" => true,
         _ => return Err("usage: platform-api [migrate]".into()),
     };
@@ -40,6 +41,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if local_only && !platform_api::restricted(&pool).await? {
         return Err("local API requires a restricted database role".into());
+    }
+    if !args.is_empty() {
+        if !local_only {
+            return Err("Reconciliation is local only".into());
+        }
+        println!("{}", platform_api::reconcile::run(&pool).await?);
+        return Ok(());
     }
     let state = AppState { pool, local_only };
 

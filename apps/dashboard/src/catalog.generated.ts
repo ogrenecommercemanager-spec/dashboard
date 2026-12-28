@@ -28,6 +28,24 @@ export type AgentState = { mode: string; grants: AgentGrant[]; activity: AgentEv
 export type OwnerCandidate = { id: string; label: string; role: string; designation: string; relation: string };
 export type Appointment = { membership_id: string; action: string };
 export type ActionReceipt = { id: string };
+export type StripeStatus = { status: string; payout_warning_at?: string; payment_ready: boolean };
+export type StripeLink = { url: string };
+export type StripeReceipt = { received: boolean };
+export type PricingReview = { revision: number; side: string; commerce: boolean; active: string; pending: string; proposer: string; trial_revision: number; trial_active: boolean; trial_end: string; permanent_free: boolean; scheduled: boolean; promo_end: string; can_transfer: boolean; payment_issue: string };
+export type PricingCommand = { revision: number; action: string; plan: string };
+export type TrialExtension = { revision: number; days: number };
+export type TrialResult = { revision: number; end: string };
+export type BillingSetup = { state: string; url: string };
+export type CheckoutRequest = { order_id: string; shipped?: boolean; paid_only?: boolean; sellable_total?: number };
+export type CheckoutResult = { paid: boolean; url: string; total: number; merchandise: number; discount: number; shipping: number; tax: number; rate: number; fee: number; refunded: number; quantity: number; restocked: number; shipped: boolean; shipping_known: boolean; credit_until: string };
+export type MonthlyConsent = { revision: number; trial_revision: number };
+export type MonthlyInvoice = { reference: string; cents: number; paid_on: string; period: string };
+export type MonthlyBilling = { access: string; state: string; monthly_cents: number; next_due: string; invoices: MonthlyInvoice[] };
+export type RefundOrderInput = { order_id: string; prior: number; amount: number; units?: number; expect_credit?: boolean };
+export type MonthlyStatementInput = { year: number; month: number };
+export type MonthlyStatementResult = { period: string; sales: string; refunds: string; subscriptions: string; fees: string; credits: string; merchant_cost: string; proceeds: string; oem_cost: string; earnings: string; side: string; needs_review: boolean; transfers: string; losses: string };
+export type SendMerchantTransferInput = { request_id: string; cents: number; reason: string };
+export type SendMerchantTransferResult = { reference: string; cents: number };
 
 export async function listProductsPage(token: string, business: string, cursor?: string, limit = 25) {
   const query = new URLSearchParams({ limit: String(limit) });
@@ -234,6 +252,130 @@ export async function listOwners(token: string, business: string): Promise<Owner
 
 export async function appointOwner(token: string, business: string, input: Appointment): Promise<ActionReceipt> {
   const response = await fetch(`/v1/ownership`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+    headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function stripeStatus(token: string, business: string): Promise<StripeStatus> {
+  const response = await fetch(`/v1/stripe/status`, {
+    method: 'GET',
+    headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function stripeOnboardingLink(token: string, business: string): Promise<StripeLink> {
+  const response = await fetch(`/v1/stripe/onboarding-link`, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function pricingReview(token: string, business: string): Promise<PricingReview> {
+  const response = await fetch(`/v1/pricing`, {
+    method: 'GET',
+    headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function reviewPricing(token: string, business: string, input: PricingCommand): Promise<PricingReview> {
+  const response = await fetch(`/v1/pricing`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+    headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function extendTrial(token: string, business: string, input: TrialExtension): Promise<TrialResult> {
+  const response = await fetch(`/v1/trial/extensions`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+    headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function billingStatus(token: string, business: string): Promise<BillingSetup> {
+  const response = await fetch(`/v1/billing/setup`, {
+    method: 'GET',
+    headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function startBillingSetup(token: string, business: string): Promise<BillingSetup> {
+  const response = await fetch(`/v1/billing/setup`, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function startCheckout(token: string, business: string, input: CheckoutRequest): Promise<CheckoutResult> {
+  const response = await fetch(`/v1/checkout`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+    headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function monthlyBilling(token: string, business: string): Promise<MonthlyBilling> {
+  const response = await fetch(`/v1/billing/monthly`, {
+    method: 'GET',
+    headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function scheduleMonthly(token: string, business: string, input: MonthlyConsent): Promise<MonthlyBilling> {
+  const response = await fetch(`/v1/billing/monthly`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+    headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function refundOrder(token: string, business: string, input: RefundOrderInput): Promise<CheckoutResult> {
+  const response = await fetch(`/v1/refunds`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+    headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function monthlyStatement(token: string, business: string, input: MonthlyStatementInput): Promise<MonthlyStatementResult> {
+  const response = await fetch(`/v1/statements`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+    headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function sendMerchantTransfer(token: string, business: string, input: SendMerchantTransferInput): Promise<SendMerchantTransferResult> {
+  const response = await fetch(`/v1/merchant-transfers`, {
     method: 'POST',
     body: JSON.stringify(input),
     headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }

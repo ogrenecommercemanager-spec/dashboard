@@ -1,11 +1,12 @@
+import {BuyerCheckout} from './BuyerCheckout';
 import { RequestError, requestRef } from './RequestError';
 import { useState, type FormEvent } from 'react';
 import { createOrder, type DraftOrder, type NewOrder, type Product } from './catalog.generated';
 
-type Props = { onDenied?:(reason:unknown)=>void; principal?: string; token: string; business: string; products: Product[] };
+type Props = { checkout?:boolean; onDenied?:(reason:unknown)=>void; principal?: string; token: string; business: string; products: Product[] };
 type Attempt = { key: string; input: NewOrder };
 
-export function DraftOrderForm({ onDenied, principal, token, business, products }: Props) {
+export function DraftOrderForm({ checkout, onDenied, principal, token, business, products }: Props) {
   const storageKey = (principal ? 'owner-order:' + principal + ':' : 'local-order:') + business;
   const [pending, setPending] = useState<Attempt | null>(() =>
     JSON.parse(sessionStorage.getItem(storageKey) ?? 'null'));
@@ -52,6 +53,7 @@ export function DraftOrderForm({ onDenied, principal, token, business, products 
     {order.items.map(line => <p key={line.product_id}>
       {line.quantity} × {line.name} at {line.currency} {(line.unit_price_minor / 100).toFixed(2)} each
     </p>)}
+    {checkout && <BuyerCheckout key={order.id} order={order.id} token={token} business={business}/>}
     <button onClick={() => setOrder(undefined)}>New draft</button>
   </section>;
 

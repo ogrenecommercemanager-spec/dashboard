@@ -8,6 +8,22 @@ ROOT = Path(__file__).resolve().parents[2]
 # Alternatives describe different request shapes, never a fallback permission.
 # Identity operations act on the authenticated subject, irrespective of store.
 ROUTES = {
+    "POST /v1/trial/extensions": "pricing.operator",
+    "GET /v1/billing/monthly": "payments.settings",
+    "POST /v1/billing/monthly": "payments.settings",
+    "GET /v1/billing/setup": "payments.settings",
+    "POST /v1/billing/setup": "payments.settings",
+    "POST /v1/refunds": "payments.settings",
+    "POST /v1/statements": "payments.settings pricing.operator",
+    "POST /v1/merchant-transfers": "pricing.operator",
+    "POST /v1/checkout": "payments.settings",
+    "POST /v1/billing/webhooks": "stripe.signature",
+    "POST /v1/checkout/webhooks": "stripe.signature",
+    "GET /v1/pricing": "payments.settings pricing.operator",
+    "POST /v1/pricing": "payments.settings pricing.operator",
+    "GET /v1/stripe/status": "payments.settings",
+    "POST /v1/stripe/onboarding-link": "payments.settings",
+    "POST /v1/payments/webhooks": "stripe.signature",
     "GET /v1/me": "identity",
     "DELETE /v1/me": "identity",
     "GET /v1/businesses": "identity",
@@ -88,9 +104,13 @@ def validate_policy():
     for role, actions in ROLES.items():
         same(role, set(fixture[role]), actions)
     actions = {action for rule in ROUTES.values() for action in rule.split()}
-    same("Capabilities", actions - ACCOUNT - {AGENT}, ROLES["owner"] - {"payments.settings"})
+    same("Capabilities", actions - ACCOUNT - {AGENT, "stripe.signature", "pricing.operator"}, ROLES["owner"])
     for route, op in ops.items():
         scope = [p for p in op["parameters"] if p["name"].lower() == "x-business-id"]
+        if ROUTES[route] == "stripe.signature":
+            if scope or op.get("security") != [{"stripeSignature": []}] or "401" not in op["responses"]:
+                raise ValueError("Missing signed provider boundary")
+            continue
         if ROUTES[route] in ACCOUNT:
             if scope:
                 raise ValueError("Unexpected business scope on " + route)

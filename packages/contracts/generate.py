@@ -14,7 +14,7 @@ def field_types(field):
     if field['type'] == 'array':
         model = field['items']['$ref'].split('/')[-1]
         return model + '[]', '[' + model + ']'
-    return {'integer': ('number', 'Int32'), 'string': ('string', 'String')}[field['type']]
+    return {'boolean': ('boolean','Bool'), 'integer': ('number', 'Int32'), 'string': ('string', 'String')}[field['type']]
 
 
 for name, schema in spec['components']['schemas'].items():
@@ -29,6 +29,9 @@ for name, schema in spec['components']['schemas'].items():
 
 for path, operations in spec['paths'].items():
     for method, op in operations.items():
+        # Provider callbacks cannot be sent by merchant clients.
+        if op['security'] == [{'stripeSignature': []}]:
+            continue
         fn = op['operationId']
         header = 'X-Business-Id'
         scoped = any(p['name'] == header for p in op['parameters'])

@@ -1,3 +1,4 @@
+import {Pricing} from './Pricing';
 import { RequestError, requestRef } from './RequestError';
 import {AccountClosure} from './Ownership';
 import { useEffect, useState, useMemo, type FormEvent } from 'react';
@@ -7,6 +8,8 @@ import { initializeAuth, inMemoryPersistence, connectAuthEmulator, onIdTokenChan
 import { staffPolicyV1, getMe, listBusinesses, createBusiness, type Business } from './catalog.generated';
 import {Team, Join} from './Team';
 import { Catalog } from './Catalog';
+import {OfferPreview} from './OfferPreview';
+import {Payments} from './Payments';
 import './owner.css';
 
 function start() {
@@ -43,6 +46,8 @@ export function Owner() {
     <header><strong>OEM</strong><small>Local test workspace</small>
       {user && <button onClick={() => signOut(auth)}>Sign out</button>}
     </header>
+    {!identity && new URLSearchParams(location.search).has('stripe') &&
+      <p>Return to your original dashboard tab and refresh payments. Only verified Stripe status can enable test payments.</p>}
     {identity ? <Workspace session={identity} /> :
       <form onSubmit={enter}>
         <h1>Workspace sign-in</h1>
@@ -122,6 +127,8 @@ function Workspace({ session }: {session: {user: User}}) {
     } catch (e) { report(e); }
     finally { setBusy(false); }
   }
+  const reviewId=new URLSearchParams(location.search).get('review');
+  if(account && reviewId)return <Pricing key={reviewId} token={account.token} business={reviewId}/>;
   return <>
     {error && <RequestError text={error}/>}
     {accessNotice && <RequestError text={accessNotice}/>}
@@ -134,6 +141,12 @@ function Workspace({ session }: {session: {user: User}}) {
         </select></label>}
         <p>{user.email} · {active.role}</p>
         <button onClick={()=>refreshAccess()}>Refresh access</button>
+        {staffPolicyV1[active.role]?.includes('payments.settings') &&
+          <>
+            <Payments key={active.id} token={active.token} business={active.id}/>
+            <OfferPreview key={`preview-${active.id}`}/>
+            <Pricing key={`terms-${active.id}`} token={active.token} business={active.id}/>
+          </>}
         <Catalog onDenied={reason=>refreshAccess(true,reason)} key={`catalog-${active.id}`} active={active} principal={account.id} />
         {staffPolicyV1[active.role]?.includes('staff.invite.employee') &&
           <Team onDenied={reason=>refreshAccess(true,reason)} ownEmail={user.email} key={`team-${active.id}`} token={active.token} business={active.id} role={active.role}/>}
