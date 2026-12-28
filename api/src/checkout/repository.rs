@@ -269,7 +269,7 @@ pub(super) async fn queue(pool: &PgPool, account: &str, order: Uuid) -> sqlx::Re
     let mut tx = scoped(pool, account).await?;
     lock_payment(&mut tx, order).await?;
     let n=sqlx::query("INSERT INTO fulfillment_work(business_id,order_id)
- SELECT business_id,order_id FROM checkout_orders c WHERE order_id=$1 AND paid_intent IS NOT NULL AND shipped IS FALSE AND restocked<quantity
+ SELECT business_id,order_id FROM checkout_orders c WHERE order_id=$1 AND released_at IS NULL AND paid_intent IS NOT NULL AND shipped IS FALSE AND restocked<quantity
  AND (SELECT sum(amount_minor) FROM payment_ledger WHERE order_id=c.order_id)>0 ON CONFLICT DO NOTHING")
  .bind(order).execute(&mut *tx).await?.rows_affected();
     tx.commit().await?;

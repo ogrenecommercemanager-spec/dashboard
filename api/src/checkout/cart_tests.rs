@@ -13,14 +13,13 @@ use sqlx::{postgres::PgPoolOptions, PgPool};
 use tower::ServiceExt;
 use uuid::{uuid, Uuid};
 
-#[sqlx::test(migrations = "./migrations")]
-async fn guest_snapshot_reaches_checkout_under_owner_rls(admin: PgPool) {
+pub(super) async fn fixture(admin: &PgPool) -> PgPool {
     sqlx::raw_sql(include_str!("../../local/runtime.sql"))
-        .execute(&admin)
+        .execute(admin)
         .await
         .unwrap();
     sqlx::raw_sql(include_str!("../../local/fixtures.sql"))
-        .execute(&admin)
+        .execute(admin)
         .await
         .unwrap();
     sqlx::raw_sql(
@@ -37,7 +36,7 @@ async fn guest_snapshot_reaches_checkout_under_owner_rls(admin: PgPool) {
             SELECT business_id,id,'CANDLE',true FROM products;
     ",
     )
-    .execute(&admin)
+    .execute(admin)
     .await
     .unwrap();
     let options = admin
@@ -46,17 +45,20 @@ async fn guest_snapshot_reaches_checkout_under_owner_rls(admin: PgPool) {
         .clone()
         .username("platform_runtime")
         .password("local_runtime_only");
-    let pool = PgPoolOptions::new()
+    PgPoolOptions::new()
         .max_connections(2)
         .connect_with(options)
         .await
-        .unwrap();
+        .unwrap()
+}
+
+pub(super) async fn draft(pool: &PgPool, quantity: i32) -> Uuid {
     let router = create_router(AppState {
         pool: pool.clone(),
         local_only: true,
     });
-    let approved = json!({"store":"cedar","sku":"CANDLE","quantity":2,"name":"Cedar Candle","currency":"USD",
-        "unit_price_minor":1800,"subtotal":3600,"discount":100,"shipping":300,"tax":150,"total":3950});
+    let approved = json!({"store":"cedar","sku":"CANDLE","quantity":quantity,"name":"Cedar Candle","currency":"USD",
+        "unit_price_minor":1800,"subtotal":1800*quantity,"discount":100,"shipping":300,"tax":150,"total":1800*quantity+350});
     let response = router
         .oneshot(
             Request::post("/v1/cart/drafts")
@@ -70,9 +72,12 @@ async fn guest_snapshot_reaches_checkout_under_owner_rls(admin: PgPool) {
     assert_eq!(response.status(), 201);
     let draft: Value =
         serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
-    let id = draft["order_id"].as_str().unwrap().parse().unwrap();
+    draft["order_id"].as_str().unwrap().parse().unwrap()
+}
+
+pub(super) fn owner() -> Context {
     let request_id = Uuid::new_v4();
-    let mut c = Context {
+    Context {
         business: uuid!("10000000-0000-4000-8000-000000000001"),
         request_id,
         subject: Identity {
@@ -82,7 +87,14 @@ async fn guest_snapshot_reaches_checkout_under_owner_rls(admin: PgPool) {
             email_verified: false,
             request_id,
         },
-    };
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn guest_snapshot_reaches_checkout_under_owner_rls(admin: PgPool) {
+    let pool = fixture(&admin).await;
+    let id = draft(&pool, 2).await;
+    let mut c = owner();
     for (change,expected) in [
         ("SELECT 1",true),
         ("UPDATE checkout_offers SET tax=151,shipping=299",false),

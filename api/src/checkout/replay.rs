@@ -112,6 +112,12 @@ impl Payment<'_> {
         if s["id"] != *sid {
             return Ok(());
         }
+        if q.released {
+            // A contradictory completion needs reconciliation. Never reclaim
+            // a unit already made available to a different buyer.
+            tracing::error!("payment completion after confirmed release");
+            return Err(unavailable());
+        }
         if !q.paid {
             repo::paid(&mut tx, self.order, self.intent, self.event)
                 .await
