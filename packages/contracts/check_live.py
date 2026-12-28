@@ -18,6 +18,16 @@ seen = set()
 covered = set()
 
 
+def check_storefront(port):
+    # The two published variants exist only in the SQLx storefront fixture.
+    validate_policy()
+    path = "/v1/storefront/product"
+    for query, status in [("store=cedar&sku=CANDLE", 200), ("store=birch&sku=CANDLE", 200),
+                          ("store=cedar", 400), ("store=missing&sku=CANDLE", 404)]:
+        check(port, "GET", path + "?" + query, status, business=None, token=None)
+    assert {status for p, _, status in covered if p == path} == set(SPEC["paths"][path]["get"]["responses"]) - {"500"}
+
+
 def schema_check(value, schema):
     # The generated subset uses draft-4-compatible schemas with local references.
     root = {"components": SPEC["components"], "allOf": [schema]}
@@ -500,7 +510,7 @@ def run(port):
     check(port, "POST", ORDERS, 201, draft, key=key)
     draft["items"][0]["quantity"] = 2
     check(port, "POST", ORDERS, 409, draft, key=key)
-    expected = {(path, method, status) for path, ops in SPEC["paths"].items() if path not in OWNER + TEAM + MEMBERS + AGENT + ("/v1/ownership", "/v1/pricing", "/v1/checkout", "/v1/refunds", "/v1/statements", "/v1/merchant-transfers", "/v1/checkout/webhooks", "/v1/billing/webhooks", "/v1/billing/setup", "/v1/billing/monthly", "/v1/trial/extensions", "/v1/stripe/status", "/v1/stripe/onboarding-link", "/v1/payments/webhooks")
+    expected = {(path, method, status) for path, ops in SPEC["paths"].items() if path != "/v1/storefront/product" and path not in OWNER + TEAM + MEMBERS + AGENT + ("/v1/ownership", "/v1/pricing", "/v1/checkout", "/v1/refunds", "/v1/statements", "/v1/merchant-transfers", "/v1/checkout/webhooks", "/v1/billing/webhooks", "/v1/billing/setup", "/v1/billing/monthly", "/v1/trial/extensions", "/v1/stripe/status", "/v1/stripe/onboarding-link", "/v1/payments/webhooks")
                 for method, op in ops.items() for status in op["responses"] if status != "500"}
     assert expected <= covered, expected - covered
     print(f"Verified {len(seen)} responses and {len(covered)} documented operation/status pairs")

@@ -64,3 +64,21 @@ pub async fn audit(
  .bind(business).bind(product).bind(action).bind(request_id).execute(db).await.inspect_err(|_|crate::telemetry::failure("audit"))?;
     Ok(())
 }
+
+#[derive(sqlx::FromRow, serde::Serialize)]
+pub struct PublicProduct {
+    sku: String,
+    name: String,
+    unit_price_minor: i32,
+    currency: String,
+    in_stock: bool,
+}
+
+pub async fn public_product(
+    pool: &sqlx::PgPool,
+    store: &str,
+    sku: &str,
+) -> sqlx::Result<Option<PublicProduct>> {
+    sqlx::query_as("SELECT sku,name,unit_price_minor,currency,in_stock FROM demo_public_products WHERE store=$1 AND sku=$2")
+        .bind(store).bind(sku).fetch_optional(pool).await
+}

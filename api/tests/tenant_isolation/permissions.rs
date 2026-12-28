@@ -45,6 +45,7 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
         "payment_ledger",
         "pricing_access",
         "pricing_events",
+        "product_variants",
         "products",
         "refund_requests",
         "statement_inputs",

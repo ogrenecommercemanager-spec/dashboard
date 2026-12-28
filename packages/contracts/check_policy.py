@@ -93,12 +93,15 @@ def inventory(source):
     return result
 
 
+PUBLIC = {"GET /v1/storefront/product"}
+
+
 def validate_policy():
     source = "\n".join(file.read_text() for file in sorted((ROOT / "api/src").rglob("*.rs")))
-    same("Axum", inventory(source), set(ROUTES) | EXCEPTIONS)
+    same("Axum", inventory(source), set(ROUTES) | PUBLIC | EXCEPTIONS)
     paths = json.loads((ROOT / "packages/contracts/openapi.json").read_text())["paths"]
     ops = {method.upper()+" "+path: op for path, methods in paths.items() for method, op in methods.items()}
-    same("OpenAPI", set(ops), set(ROUTES))
+    same("OpenAPI", set(ops), set(ROUTES) | PUBLIC)
     fixture = json.loads((ROOT / "api/src/team/policy-v1.json").read_text())
     same("Roles", set(fixture), set(ROLES))
     for role, actions in ROLES.items():
@@ -107,6 +110,10 @@ def validate_policy():
     same("Capabilities", actions - ACCOUNT - {AGENT, "stripe.signature", "pricing.operator"}, ROLES["owner"])
     for route, op in ops.items():
         scope = [p for p in op["parameters"] if p["name"].lower() == "x-business-id"]
+        if route in PUBLIC:
+            if scope or op.get("security") != [] or op["operationId"] != "getPublicProduct":
+                raise ValueError("Unexpected public listing contract")
+            continue
         if ROUTES[route] == "stripe.signature":
             if scope or op.get("security") != [{"stripeSignature": []}] or "401" not in op["responses"]:
                 raise ValueError("Missing signed provider boundary")
@@ -123,4 +130,4 @@ def validate_policy():
 
 if __name__ == "__main__":
     validate_policy()
-    print(f"Reviewed {len(ROUTES)} API operations and {len(EXCEPTIONS)} infrastructure/demo operations")
+    print(f"Reviewed {len(ROUTES) + len(PUBLIC)} API operations and {len(EXCEPTIONS)} infrastructure/demo operations")

@@ -253,6 +253,13 @@ struct SendMerchantTransferResult: Codable {
     let reference: String
     let cents: Int32
 }
+struct PublicProduct: Codable {
+    let sku: String
+    let name: String
+    let unit_price_minor: Int32
+    let currency: String
+    let in_stock: Bool
+}
 
 func listProductsPage(baseURL: URL, token: String, business: UUID, cursor: UUID? = nil,
                       limit: Int = 25) async throws -> (items: [Product], nextCursor: UUID?) {
@@ -725,4 +732,16 @@ func sendMerchantTransfer(baseURL: URL, token: String, business: UUID, input: Se
         throw try JSONDecoder().decode(APIError.self, from: data)
     }
     return try JSONDecoder().decode(SendMerchantTransferResult.self, from: data)
+}
+
+func getPublicProduct(baseURL: URL, store: String, sku: String) async throws -> PublicProduct {
+    let url = baseURL.appendingPathComponent("v1/storefront/product")
+    guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { throw URLError(.badURL) }
+    parts.queryItems = [URLQueryItem(name: "store", value: store), URLQueryItem(name: "sku", value: sku)]
+    guard let endpoint = parts.url else { throw URLError(.badURL) }
+    let (data, response) = try await URLSession.shared.data(from: endpoint)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(PublicProduct.self, from: data)
 }

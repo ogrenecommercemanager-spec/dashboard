@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "OEM local merchant API",
-    "version": "0.11.0"
+    "version": "0.12.0"
   },
   "paths": {
     "/v1/products": {
@@ -2406,6 +2406,72 @@
           }
         }
       }
+    },
+    "/v1/storefront/product": {
+      "get": {
+        "operationId": "getPublicProduct",
+        "security": [],
+        "parameters": [
+          {
+            "name": "store",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "query"
+          },
+          {
+            "name": "sku",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Published local SKU. Safe to retry once on transient failure.",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProduct"
+                },
+                "example": {
+                  "sku": "CANDLE",
+                  "name": "Cedar Candle",
+                  "unit_price_minor": 1800,
+                  "currency": "USD",
+                  "in_stock": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3627,6 +3693,39 @@
           "cents": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "PublicProduct": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sku",
+          "name",
+          "unit_price_minor",
+          "currency",
+          "in_stock"
+        ],
+        "properties": {
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unit_price_minor": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD"
+            ]
+          },
+          "in_stock": {
+            "type": "boolean"
           }
         }
       }

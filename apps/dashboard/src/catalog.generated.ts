@@ -46,6 +46,7 @@ export type MonthlyStatementInput = { year: number; month: number };
 export type MonthlyStatementResult = { period: string; sales: string; refunds: string; subscriptions: string; fees: string; credits: string; merchant_cost: string; proceeds: string; oem_cost: string; earnings: string; side: string; needs_review: boolean; transfers: string; losses: string };
 export type SendMerchantTransferInput = { request_id: string; cents: number; reason: string };
 export type SendMerchantTransferResult = { reference: string; cents: number };
+export type PublicProduct = { sku: string; name: string; unit_price_minor: number; currency: string; in_stock: boolean };
 
 export async function listProductsPage(token: string, business: string, cursor?: string, limit = 25) {
   const query = new URLSearchParams({ limit: String(limit) });
@@ -380,6 +381,13 @@ export async function sendMerchantTransfer(token: string, business: string, inpu
     body: JSON.stringify(input),
     headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }
   });
+  if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function getPublicProduct(store: string, sku: string): Promise<PublicProduct> {
+  const query = new URLSearchParams({store, sku});
+  const response = await fetch(`/v1/storefront/product?${query}`, {credentials: 'omit', cache: 'no-store'});
   if (response.status !== 200) throw await response.json() as APIError;
   return response.json();
 }
