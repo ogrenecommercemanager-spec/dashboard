@@ -122,3 +122,6 @@ CREATE OR REPLACE VIEW demo_handoff WITH (security_barrier=true) AS
  AND EXISTS(SELECT FROM fulfillments f WHERE f.order_id=c.order_id
     AND f.actor_id=pricing_actor() AND f.status IN ('shipped','picked_up'));
 GRANT SELECT,UPDATE(shipped) ON demo_handoff TO platform_runtime;
+
+-- Local trigger privilege only. The request role cannot dispatch or inspect jobs.
+GRANT INSERT(business_id,order_id,kind,source_key) ON notification_outbox TO platform_runtime;

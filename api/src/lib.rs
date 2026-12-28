@@ -10,6 +10,7 @@ pub use checkout::reconcile;
 mod connect;
 pub mod error;
 pub mod firebase;
+pub mod notifications;
 mod onboarding;
 mod orders;
 mod pricing;

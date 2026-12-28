@@ -174,6 +174,7 @@ async fn paid_handoff(admin: PgPool) {
         .await
         .unwrap();
     submit(&pool, ids[6], ship, 2, "TRACK", 403).await;
+    crate::notifications::tests::exercise(&admin, &pool, BUSINESS).await;
     if std::env::var_os("OEM_TEST_BROWSER").is_some() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();

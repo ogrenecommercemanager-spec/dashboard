@@ -40,6 +40,9 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
         "invitations",
         "memberships",
         "merchant_transfers",
+        "notification_deliveries",
+        "notification_history",
+        "notification_outbox",
         "order_items",
         "orders",
         "outbox_events",
@@ -82,6 +85,9 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
         for (name, read, insert, update, reference) in columns {
             let column = name.as_str();
             let may_insert = match table.as_str() {
+                "notification_outbox" => {
+                    matches!(column, "business_id" | "order_id" | "kind" | "source_key")
+                }
                 "fulfillments" => matches!(
                     column,
                     "business_id"
@@ -278,7 +284,12 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
                     && matches!(column, "name" | "slug" | "unit_price_minor" | "currency");
             assert_eq!(
                 (read, insert, update, reference),
-                (table != "audit_events", may_insert, may_update, false),
+                (
+                    table != "audit_events" && !table.starts_with("notification_"),
+                    may_insert,
+                    may_update,
+                    false
+                ),
                 "{table}.{column}"
             );
         }
