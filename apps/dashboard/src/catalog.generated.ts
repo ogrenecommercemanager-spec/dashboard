@@ -54,6 +54,7 @@ export type CartReview = { store: string; sku: string; quantity: number; name: s
 export type CartDraft = { order_id: string; status: string; total: number };
 export type FulfillmentChange = { status: string; tracking: string; quantity: number };
 export type Fulfillment = { status: string; tracking: string; quantity: number; order_id: string; product: string };
+export type PushPreferences = { device: string; orders: boolean; fulfillment: boolean; management: boolean };
 
 export async function listProductsPage(token: string, business: string, cursor?: string, limit = 25) {
   const query = new URLSearchParams({ limit: String(limit) });
@@ -449,6 +450,16 @@ export async function getFulfillment(token: string, business: string, id: string
 
 export async function recordFulfillment(token: string, business: string, id: string, input: FulfillmentChange): Promise<Fulfillment> {
   const response = await fetch(`/v1/orders/${encodeURIComponent(id)}/fulfillment`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+    headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function savePushPreferences(token: string, business: string, input: PushPreferences): Promise<PushPreferences> {
+  const response = await fetch(`/v1/notifications/ios`, {
     method: 'POST',
     body: JSON.stringify(input),
     headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }

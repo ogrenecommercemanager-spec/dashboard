@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # Alternatives describe different request shapes, never a fallback permission.
 # Identity operations act on the authenticated subject, irrespective of store.
 ROUTES = {
+    "POST /v1/notifications/ios": "orders.fulfill",
     "GET /v1/orders/{id}/fulfillment": "orders.fulfill",
     "POST /v1/orders/{id}/fulfillment": "orders.fulfill",
     "GET /v1/products/{id}/inventory": "inventory.adjust",

@@ -13,7 +13,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         [command, ..]
             if matches!(
                 command.as_str(),
-                "email-once" | "notify-once" | "notify-review" | "notify-repair"
+                "push-once" | "email-once" | "notify-once" | "notify-review" | "notify-repair"
             ) =>
         {
             false

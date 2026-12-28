@@ -304,6 +304,12 @@ struct Fulfillment: Codable {
     let order_id: String
     let product: String
 }
+struct PushPreferences: Codable {
+    let device: String
+    let orders: Bool
+    let fulfillment: Bool
+    let management: Bool
+}
 
 func listProductsPage(baseURL: URL, token: String, business: UUID, cursor: UUID? = nil,
                       limit: Int = 25) async throws -> (items: [Product], nextCursor: UUID?) {
@@ -867,4 +873,18 @@ func recordFulfillment(baseURL: URL, token: String, business: UUID, id: UUID, in
         throw try JSONDecoder().decode(APIError.self, from: data)
     }
     return try JSONDecoder().decode(Fulfillment.self, from: data)
+}
+
+func savePushPreferences(baseURL: URL, token: String, business: UUID, input: PushPreferences) async throws -> PushPreferences {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/notifications/ios"))
+    request.httpMethod = "POST"
+    request.httpBody = try JSONEncoder().encode(input)
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    request.setValue(business.uuidString, forHTTPHeaderField: "X-Business-Id")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(PushPreferences.self, from: data)
 }

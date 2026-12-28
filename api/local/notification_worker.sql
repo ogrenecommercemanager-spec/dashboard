@@ -62,14 +62,14 @@ CREATE OR REPLACE VIEW notification_lab.low_stock WITH (security_barrier=true) A
  JOIN products p ON p.business_id=s.business_id AND p.id=f.product_id
  CROSS JOIN LATERAL (SELECT sum(c.quantity-c.restocked) AS used FROM checkout_orders c
  WHERE c.business_id=s.business_id AND c.product_id=f.product_id AND c.released_at IS NULL) q
- WHERE notification_scope(s.business_id) AND s.mailbox IS NOT NULL
+ WHERE notification_scope(s.business_id)
  AND f.stock-coalesce(q.used,0)<=s.low_stock;
 
 CREATE OR REPLACE VIEW notification_lab.overdue WITH (security_barrier=true) AS
  SELECT w.business_id,w.order_id FROM fulfillment_work w
  JOIN notification_lab.email_settings s USING(business_id)
  JOIN checkout_orders c USING(business_id,order_id)
- WHERE notification_scope(w.business_id) AND s.mailbox IS NOT NULL
+ WHERE notification_scope(w.business_id)
  AND w.canceled_at IS NULL AND c.paid_intent IS NOT NULL AND c.shipped IS FALSE
  AND w.queued_at<=now()-make_interval(hours=>s.overdue_hours)
  AND NOT EXISTS(SELECT FROM fulfillments f WHERE f.order_id=w.order_id)
@@ -96,3 +96,21 @@ CREATE OR REPLACE VIEW notification_lab.mail WITH (security_barrier=true) AS
  AND NOT EXISTS(SELECT FROM fulfillment_work w WHERE w.order_id=e.order_id AND w.canceled_at IS NOT NULL)
  AND (SELECT sum(amount_minor) FROM payment_ledger pl WHERE pl.order_id=e.order_id)>0));
 GRANT SELECT ON notification_lab.low_stock,notification_lab.overdue,notification_lab.mail TO notification_worker;
+
+GRANT SELECT(push_expanded_at),UPDATE(push_expanded_at) ON notification_outbox TO notification_worker;
+CREATE OR REPLACE VIEW notification_lab.push_targets WITH (security_barrier=true) AS
+ SELECT e.business_id,e.id AS event_id,d.user_id::text AS recipient,d.id::text AS destination,
+ d.simulator,e.kind
+ FROM notification_outbox e JOIN notification_devices d USING(business_id)
+ JOIN memberships m ON m.business_id=d.business_id AND m.user_id=d.user_id
+ JOIN users u ON u.id=d.user_id
+ WHERE notification_scope(e.business_id) AND d.revoked_at IS NULL AND u.closed_at IS NULL
+ AND e.created_at>=d.changed_at AND m.status='active' AND m.role IN ('owner','admin','employee')
+ AND ((d.orders AND e.kind='paid')
+ OR (d.fulfillment AND e.kind IN ('shipped','picked_up','ready_for_pickup','canceled'))
+ OR (d.fulfillment AND e.kind='overdue' AND EXISTS(SELECT FROM notification_lab.overdue o
+ WHERE o.business_id=e.business_id AND o.order_id=e.order_id))
+ OR (d.management AND m.role='owner' AND (e.kind='refunded' OR
+ (e.kind='low_stock' AND e.resolved_at IS NULL AND EXISTS(SELECT FROM notification_lab.low_stock a
+ WHERE a.business_id=e.business_id AND a.product_id=e.product_id)))));
+GRANT SELECT ON notification_lab.push_targets TO notification_worker;

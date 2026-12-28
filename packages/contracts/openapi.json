@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "OEM local merchant API",
-    "version": "0.15.0"
+    "version": "0.16.0"
   },
   "paths": {
     "/v1/products": {
@@ -2947,6 +2947,84 @@
           }
         }
       }
+    },
+    "/v1/notifications/ios": {
+      "post": {
+        "operationId": "savePushPreferences",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Saved preferences",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushPreferences"
+                },
+                "example": {
+                  "device": "90000000-0000-4000-8000-000000000001",
+                  "orders": true,
+                  "fulfillment": true,
+                  "management": false
+                }
+              }
+            }
+          }
+        },
+        "description": "Local simulator only. Update your paired device. Management alerts require owner inventory access.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushPreferences"
+              },
+              "example": {
+                "device": "90000000-0000-4000-8000-000000000001",
+                "orders": true,
+                "fulfillment": true,
+                "management": false
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4443,6 +4521,31 @@
           "order_id",
           "product"
         ]
+      },
+      "PushPreferences": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device",
+          "orders",
+          "fulfillment",
+          "management"
+        ],
+        "properties": {
+          "device": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orders": {
+            "type": "boolean"
+          },
+          "fulfillment": {
+            "type": "boolean"
+          },
+          "management": {
+            "type": "boolean"
+          }
+        }
       }
     }
   }

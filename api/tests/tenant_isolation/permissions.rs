@@ -42,6 +42,7 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
         "merchant_transfers",
         "notification_contacts",
         "notification_deliveries",
+        "notification_devices",
         "notification_history",
         "notification_outbox",
         "order_items",
@@ -251,7 +252,9 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
                 "businesses" | "orders" | "order_items" | "outbox_events" => true,
                 _ => false,
             };
-            let may_update = (table == "checkout_offers" && column == "stock")
+            let may_update = (table == "notification_devices"
+                && matches!(column, "orders" | "fulfillment" | "management"))
+                || (table == "checkout_offers" && column == "stock")
                 || (table == "payment_exceptions" && column == "fee_refund")
                 || (table == "merchant_transfers"
                     && matches!(column, "provider_id" | "confirmed_at"))
@@ -287,7 +290,8 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
             assert_eq!(
                 (read, insert, update, reference),
                 (
-                    table != "audit_events" && !table.starts_with("notification_"),
+                    (table == "notification_devices" && matches!(column, "id" | "business_id"))
+                        || (table != "audit_events" && !table.starts_with("notification_")),
                     may_insert,
                     may_update,
                     false

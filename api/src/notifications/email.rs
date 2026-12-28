@@ -103,8 +103,8 @@ pub(super) struct Smtp<'a> {
     pub port: u16,
 }
 impl Adapter for Smtp<'_> {
-    fn is_email(&self) -> bool {
-        true
+    fn channel(&self) -> &str {
+        "email"
     }
     fn honors_key(&self, _: &str) -> bool {
         false

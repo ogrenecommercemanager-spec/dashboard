@@ -155,6 +155,7 @@ pub(crate) async fn exercise(admin: &PgPool, api: &PgPool, b: Uuid) {
     assert_eq!(sqlx::query_scalar::<_,i64>("SELECT count(*) FROM notification_history WHERE delivery_id=$1 AND state='sending' AND cycle=0").bind(id).fetch_one(admin).await.unwrap(),4);
     assert_eq!(repo::review(pool, b).await.unwrap().len(), 2);
     email_trace(admin, pool, b).await;
+    push_trace(admin, api, pool, b).await;
 }
 
 #[test]
@@ -272,16 +273,18 @@ async fn email_trace(admin: &PgPool, pool: &PgPool, b: Uuid) {
         .await
         .unwrap();
     assert_eq!(repo::expand_email(pool, b).await.unwrap(), 1);
-    sqlx::query("UPDATE notification_lab.email_settings SET mailbox=NULL")
+    sqlx::query("UPDATE notification_lab.email_settings SET mailbox=NULL,low_stock=0")
         .execute(admin)
         .await
         .unwrap();
     assert_eq!(once(pool, b, &smtp).await.unwrap()["processed"], 1);
     assert!(rx.try_recv().is_err());
-    sqlx::query("UPDATE notification_lab.email_settings SET mailbox='drop@example.test'")
-        .execute(admin)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE notification_lab.email_settings SET mailbox='drop@example.test',low_stock=50",
+    )
+    .execute(admin)
+    .await
+    .unwrap();
     assert_eq!(once(pool, b, &smtp).await.unwrap()["processed"], 1);
     assert!(rx.try_recv().unwrap().contains("Low stock"));
     assert!(repo::review(pool, b)
@@ -292,4 +295,139 @@ async fn email_trace(admin: &PgPool, pool: &PgPool, b: Uuid) {
     assert_eq!(once(pool, b, &smtp).await.unwrap()["processed"], 0);
     assert!(rx.try_recv().is_err());
     capture.abort();
+}
+
+async fn push_trace(admin: &PgPool, api: &PgPool, pool: &PgPool, b: Uuid) {
+    use axum::{body::Body, http::Request};
+    use tower::ServiceExt;
+    let device = Uuid::new_v4();
+    let simulator = std::env::var("OEM_PUSH_SIMULATOR")
+        .ok()
+        .map(|x| Uuid::parse_str(&x).unwrap());
+    sqlx::query(
+        "INSERT INTO notification_devices(id,business_id,user_id,simulator)
+ SELECT $1,business_id,user_id,$2 FROM memberships WHERE business_id=$3 AND role='owner'",
+    )
+    .bind(device)
+    .bind(simulator.unwrap_or_else(Uuid::new_v4))
+    .bind(b)
+    .execute(admin)
+    .await
+    .unwrap();
+    let app = crate::app::create_router(crate::state::AppState {
+        pool: api.clone(),
+        local_only: true,
+    });
+    for (token, scope, id, expected) in [
+        ("invalid", b, device, 401),
+        ("fixture-b", b, device, 403),
+        ("fixture-a", Uuid::new_v4(), device, 403),
+        ("fixture-a", b, Uuid::new_v4(), 403),
+        ("fixture-a", b, device, 200),
+    ] {
+        let req = Request::post("/v1/notifications/ios")
+            .header("authorization", format!("Bearer {token}"))
+            .header("x-business-id", scope.to_string())
+            .header("content-type", "application/json")
+            .body(Body::from(
+                json!({"device":id,"orders":true,"fulfillment":false,"management":true})
+                    .to_string(),
+            ))
+            .unwrap();
+        assert_eq!(app.clone().oneshot(req).await.unwrap().status(), expected);
+    }
+    // Fixture pairing predates the test orders. Three employee devices lose eligibility differently.
+    sqlx::raw_sql("UPDATE notification_devices SET changed_at='epoch';
+ UPDATE memberships SET status='active' WHERE role='employee';
+ INSERT INTO notification_devices(business_id,user_id,simulator,orders,management,changed_at)
+ SELECT business_id,user_id,gen_random_uuid(),true,true,'epoch' FROM memberships,generate_series(1,3) WHERE role='employee';")
+ .execute(admin).await.unwrap();
+    let devices: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM notification_devices WHERE id<>$1")
+        .bind(device)
+        .fetch_all(admin)
+        .await
+        .unwrap();
+    let employee = || {
+        let request_id = Uuid::new_v4();
+        crate::tenancy::Context {
+            business: b,
+            request_id,
+            subject: crate::tenancy::Identity {
+                provider: "firebase-emulator",
+                uid: "packer".into(),
+                email: None,
+                email_verified: false,
+                request_id,
+            },
+        }
+    };
+    let mut prefs = push::Preferences {
+        device: devices[0],
+        orders: true,
+        fulfillment: false,
+        management: true,
+    };
+    assert!(push::configure(api, employee(), &prefs).await.is_err());
+    assert_eq!(repo::expand_push(pool, Uuid::new_v4()).await.unwrap(), 0);
+    for _ in 0..3 {
+        repo::expand_push(pool, b).await.unwrap();
+    }
+    assert_eq!(repo::expand_push(pool, b).await.unwrap(), 0);
+    let count = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM notification_deliveries WHERE channel='ios' AND destination<>$1",
+    )
+    .bind(device.to_string())
+    .fetch_one(admin)
+    .await
+    .unwrap();
+    assert_eq!(count, 24);
+    prefs.management = false;
+    prefs.orders = false;
+    assert!(push::configure(api, employee(), &prefs).await.is_ok());
+    sqlx::query("UPDATE notification_devices SET revoked_at=now() WHERE id=$1")
+        .bind(devices[1])
+        .execute(admin)
+        .await
+        .unwrap();
+    let eligible = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM notification_lab.push_targets WHERE destination<>$1",
+        )
+        .bind(device.to_string())
+        .fetch_one(&mut **repo::scoped(pool, b).await.as_mut().unwrap())
+        .await
+        .unwrap()
+    };
+    assert_eq!(eligible().await, 8);
+    sqlx::query("UPDATE memberships SET status='revoked' WHERE role='employee'")
+        .execute(admin)
+        .await
+        .unwrap();
+    assert!(push::configure(api, employee(), &prefs).await.is_err());
+    assert_eq!(eligible().await, 0);
+    let adapter = push::Simulator(pool);
+    let mut accepted = false;
+    let mut suppressed = 0;
+    while let Claim::Send(j) = claim(pool, b, &adapter).await.unwrap() {
+        if let Some((target, _)) = repo::target(pool, &j).await.unwrap() {
+            if !accepted && simulator.is_some() {
+                assert_eq!(Some(target), simulator);
+                assert!(deliver(pool, j, &adapter).await.unwrap());
+                assert_eq!(sqlx::query_scalar::<_,i64>("SELECT count(*) FROM notification_deliveries WHERE channel='ios' AND state='sent'").fetch_one(admin).await.unwrap(),1);
+                accepted = true;
+                continue;
+            }
+            sqlx::query("UPDATE notification_devices SET revoked_at=now() WHERE id=$1")
+                .bind(device)
+                .execute(admin)
+                .await
+                .unwrap();
+        }
+        assert!(repo::target(pool, &j).await.unwrap().is_none());
+        assert!(deliver(pool, j, &adapter).await.unwrap());
+        suppressed += 1;
+    }
+    assert_eq!(accepted, simulator.is_some());
+    assert!(suppressed >= 34);
+    assert_eq!(once(pool, b, &adapter).await.unwrap()["processed"], 0);
 }

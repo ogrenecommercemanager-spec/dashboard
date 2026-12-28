@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 let api = URL(string: "http://127.0.0.1:18031")!
 private struct Login: Decodable { let idToken: String }
@@ -17,6 +18,16 @@ final class CatalogSession {
   var product: Product?
   var name = ""
   var cents = ""
+  var notifyOrders = false
+  var notifyFulfillment = false
+  var notifyManagement = false
+  let pairing: String = {
+    let key = "localPushPairing"
+    if let id = UserDefaults.standard.string(forKey: key) { return id }
+    let id = UUID().uuidString
+    UserDefaults.standard.set(id, forKey: key)
+    return id
+  }()
   var orderID = ""
   var tracking = ""
   var fulfillment: Fulfillment?
@@ -36,6 +47,9 @@ final class CatalogSession {
     reference = ""
   }
   func closeStore() {
+    notifyOrders = false
+    notifyFulfillment = false
+    notifyManagement = false
     orderID = ""
     tracking = ""
     fulfillment = nil
@@ -101,6 +115,17 @@ final class CatalogSession {
     guard let id = UUID(uuidString: business.id) else { throw URLError(.cannotParseResponse) }
     products = try await listProducts(baseURL: api, token: token, business: id)
     store = business
+  }
+  func saveAlerts() async throws {
+    guard let store, let business = UUID(uuidString: store.id) else { return }
+    let input = PushPreferences(device: pairing, orders: notifyOrders,
+      fulfillment: notifyFulfillment, management: notifyManagement && rights.contains("inventory.adjust"))
+    if input.orders || input.fulfillment || input.management {
+      guard try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+      else { message = "Allow notifications in Settings to enable alerts."; return }
+    }
+    _ = try await savePushPreferences(baseURL: api, token: token, business: business, input: input)
+    message = "Alert settings saved."
   }
   func fulfill(_ action: String? = nil, baseURL: URL = api) async throws {
     guard rights.contains("orders.fulfill"), let store, let business = UUID(uuidString: store.id),
@@ -208,6 +233,19 @@ struct CatalogScreen: View {
             }
           } else {
             if session.rights.contains("orders.fulfill") {
+              Section("Order alerts") {
+                DisclosureGroup("Choose alerts for this simulator") {
+                  Text("Local pairing ID").font(.caption)
+                  Text(session.pairing).font(.caption.monospaced()).textSelection(.enabled)
+                  Toggle("New orders", isOn: $session.notifyOrders)
+                  Toggle("Fulfillment updates", isOn: $session.notifyFulfillment)
+                  if session.rights.contains("inventory.adjust") {
+                    Toggle("Refunds and low stock", isOn: $session.notifyManagement)
+                  }
+                  Text("Saving replaces all choices. Turn everything off and save before sharing this device.").font(.caption)
+                  submit("Save alerts", session.saveAlerts)
+                }
+              }
               Section("Order fulfillment") {
                 TextField("Order ID", text: $session.orderID)
                   .textInputAutocapitalization(.never).autocorrectionDisabled()
