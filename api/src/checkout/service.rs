@@ -249,6 +249,13 @@ async fn start_with(
         tx.commit().await.map_err(db)?;
         return Ok(result.view(""));
     }
+    // A demo launch never authorizes external payment processing.
+    if crate::onboarding::repository::guided(&mut tx, c.business)
+        .await
+        .map_err(db)?
+    {
+        return Err(blocked());
+    }
     let existing = repo::load(&mut tx, id).await.map_err(db)?;
     if let Some(q) = &existing {
         if q.paid {

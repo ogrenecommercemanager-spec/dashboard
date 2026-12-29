@@ -8,6 +8,9 @@ pub(super) struct Record {
     pub starter_version: String,
     pub preview_domain: String,
     pub status: String,
+    #[sqlx(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub access: Option<String>,
 }
 
 pub(super) async fn reserve(
@@ -69,4 +72,39 @@ pub(super) async fn ready_repo(
         .bind(business)
         .fetch_optional(db)
         .await
+}
+
+pub(super) async fn onboarding_alias(
+    db: &mut PgConnection,
+    b: Uuid,
+) -> sqlx::Result<Option<String>> {
+    sqlx::query_scalar("SELECT 'shop-'||d.id::text FROM catalog_drafts d JOIN onboarding_sessions s USING(business_id)
+    WHERE d.business_id=$1 AND d.status='published' AND s.current_step IN ('preview','launch','pilot','rehearsed')")
+    .bind(b).fetch_optional(db).await
+}
+pub(super) async fn dispatch(db: &mut PgConnection, r: &Record, request: Uuid) -> sqlx::Result<()> {
+    sqlx::query("INSERT INTO provisioning_operations(business_id,repo_id,correlation_id)
+    VALUES($1,$2,$3) ON CONFLICT(business_id) DO UPDATE SET attempts=provisioning_operations.attempts+1,
+    correlation_id=excluded.correlation_id,updated_at=now()")
+    .bind(r.business_id).bind(r.repo_id).bind(request).execute(&mut *db).await?;
+    sqlx::query(
+        "UPDATE onboarding_sessions SET last_error=NULL,updated_at=now() WHERE business_id=$1",
+    )
+    .bind(r.business_id)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+pub(super) async fn outcome(db: &mut PgConnection, r: &Record, request: Uuid) -> sqlx::Result<()> {
+    if r.status == "ready" {
+        let moved=sqlx::query("UPDATE onboarding_sessions SET current_step='launch',version=4,last_error=NULL,updated_at=now()
+        WHERE business_id=$1 AND current_step='preview'").bind(r.business_id).execute(&mut *db).await?;
+        if moved.rows_affected() == 1 {
+            crate::onboarding::repository::event(db, r.business_id, request, "preview", 4).await?;
+        }
+    } else {
+        sqlx::query("UPDATE onboarding_sessions SET last_error='PREVIEW_FAILED',updated_at=now() WHERE business_id=$1")
+            .bind(r.business_id).execute(db).await?;
+    }
+    Ok(())
 }

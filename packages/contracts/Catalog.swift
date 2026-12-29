@@ -316,6 +316,7 @@ struct StorefrontPreview: Codable {
     let starter_version: String
     let preview_domain: String
     let status: String
+    let access: String?
 }
 struct DomainAction: Codable {
     let hostname: String
@@ -354,6 +355,74 @@ struct RecoveryView: Codable {
     let starter_version: String
     let status: String
     let digest: String
+}
+struct OnboardingChallenge: Codable {
+    let id: String
+}
+struct OnboardingStart: Codable {
+    let name: String
+    let country: String
+    let challenge_id: String
+}
+struct OnboardingProfile: Codable {
+    let version: Int32
+    let timezone: String
+    let reference: String
+}
+struct OnboardingState: Codable {
+    let business_id: String
+    let current_step: String
+    let version: Int32
+    let timezone: String?
+    let reference: String?
+    let last_error: String?
+}
+struct DraftCommand: Codable {
+    let id: String
+    let action: String
+    let brief: String
+    let image: String
+    let mime: String
+    let name: String
+    let description: String
+    let price: Int32
+    let stock: Int32
+}
+struct CatalogDraft: Codable {
+    let id: String
+    let brief: String
+    let generator: String
+    let suggestion: String
+    let status: String
+    let used: Int32
+    let approved_name: String?
+    let description: String?
+    let price: Int32?
+    let stock: Int32?
+}
+struct LaunchInput: Codable {
+    let action: String
+    let legal: Bool
+    let contact: String
+    let tax: Bool
+    let shipping: Int32
+}
+struct LaunchState: Codable {
+    let legal: Bool
+    let contact: String
+    let tax: Bool
+    let stripe: Bool
+    let inventory: Bool
+    let domain: String
+    let preview: Bool
+    let launched: Bool
+    let tls: Bool
+    let smoke: Bool
+    let ready: Bool
+    let shipping: Int32?
+    let rehearsal_payment: String?
+    let preview_request: String?
+    let preview_attempts: Int32?
 }
 
 func listProductsPage(baseURL: URL, token: String, business: UUID, cursor: UUID? = nil,
@@ -986,4 +1055,98 @@ func restoreStorefront(baseURL: URL, token: String, business: UUID, input: Recov
         throw try JSONDecoder().decode(APIError.self, from: data)
     }
     return try JSONDecoder().decode(RecoveryView.self, from: data)
+}
+
+func issueChallenge(baseURL: URL, token: String) async throws -> OnboardingChallenge {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/onboarding/challenge"))
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(OnboardingChallenge.self, from: data)
+}
+
+func startOnboarding(baseURL: URL, token: String, key: UUID, input: OnboardingStart) async throws -> Business {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/onboarding/start"))
+    request.httpMethod = "POST"
+    request.setValue(key.uuidString, forHTTPHeaderField: "Idempotency-Key")
+    request.httpBody = try JSONEncoder().encode(input)
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 201 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(Business.self, from: data)
+}
+
+func getOnboarding(baseURL: URL, token: String, business: UUID) async throws -> OnboardingState {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/onboarding/state"))
+    request.httpMethod = "GET"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    request.setValue(business.uuidString, forHTTPHeaderField: "X-Business-Id")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(OnboardingState.self, from: data)
+}
+
+func completeOnboardingStep(baseURL: URL, token: String, business: UUID, step: String, input: OnboardingProfile) async throws -> OnboardingState {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/onboarding/steps/\(step)/complete"))
+    request.httpMethod = "POST"
+    request.httpBody = try JSONEncoder().encode(input)
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    request.setValue(business.uuidString, forHTTPHeaderField: "X-Business-Id")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(OnboardingState.self, from: data)
+}
+
+func latestDraft(baseURL: URL, token: String, business: UUID) async throws -> CatalogDraft {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/onboarding/catalog-drafts"))
+    request.httpMethod = "GET"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    request.setValue(business.uuidString, forHTTPHeaderField: "X-Business-Id")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(CatalogDraft.self, from: data)
+}
+
+func reviewDraft(baseURL: URL, token: String, business: UUID, input: DraftCommand) async throws -> CatalogDraft {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/onboarding/catalog-drafts"))
+    request.httpMethod = "POST"
+    request.httpBody = try JSONEncoder().encode(input)
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    request.setValue(business.uuidString, forHTTPHeaderField: "X-Business-Id")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(CatalogDraft.self, from: data)
+}
+
+func checkLaunch(baseURL: URL, token: String, business: UUID, input: LaunchInput) async throws -> LaunchState {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/onboarding/launch"))
+    request.httpMethod = "POST"
+    request.httpBody = try JSONEncoder().encode(input)
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    request.setValue(business.uuidString, forHTTPHeaderField: "X-Business-Id")
+    let (data, response) = try await URLSession.shared.data(for: request)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+        throw try JSONDecoder().decode(APIError.self, from: data)
+    }
+    return try JSONDecoder().decode(LaunchState.self, from: data)
 }

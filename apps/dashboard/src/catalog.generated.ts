@@ -55,11 +55,19 @@ export type CartDraft = { order_id: string; status: string; total: number };
 export type FulfillmentChange = { status: string; tracking: string; quantity: number };
 export type Fulfillment = { status: string; tracking: string; quantity: number; order_id: string; product: string };
 export type PushPreferences = { device: string; orders: boolean; fulfillment: boolean; management: boolean };
-export type StorefrontPreview = { business_id: string; repo_id: string; starter_version: string; preview_domain: string; status: string };
+export type StorefrontPreview = { business_id: string; repo_id: string; starter_version: string; preview_domain: string; status: string; access?: string };
 export type DomainAction = { hostname: string; action: string; approval?: string; registrar?: string; accepted_minor?: number };
 export type DomainView = { hostname: string; primary_domain: string; challenge: string; status: string; manager: string; quote_id: string; operation: string; transfer: string; price_minor: number; contribution_minor: number; renewal_minor: number; expiry_day: number; action_day: number; tls_day: number; premium: boolean; verified: boolean; healthy: boolean };
 export type RecoveryRequest = { current_id: string; restore_id: string };
 export type RecoveryView = { business_id: string; current_id: string; restore_id: string; starter_version: string; status: string; digest: string };
+export type OnboardingChallenge = { id: string };
+export type OnboardingStart = { name: string; country: string; challenge_id: string };
+export type OnboardingProfile = { version: number; timezone: string; reference: string };
+export type OnboardingState = { business_id: string; current_step: string; version: number; timezone?: string; reference?: string; last_error?: string };
+export type DraftCommand = { id: string; action: string; brief: string; image: string; mime: string; name: string; description: string; price: number; stock: number };
+export type CatalogDraft = { id: string; brief: string; generator: string; suggestion: string; status: string; used: number; approved_name?: string; description?: string; price?: number; stock?: number };
+export type LaunchInput = { action: string; legal: boolean; contact: string; tax: boolean; shipping: number };
+export type LaunchState = { legal: boolean; contact: string; tax: boolean; stripe: boolean; inventory: boolean; domain: string; preview: boolean; launched: boolean; tls: boolean; smoke: boolean; ready: boolean; shipping?: number; rehearsal_payment?: string; preview_request?: string; preview_attempts?: number };
 
 export async function listProductsPage(token: string, business: string, cursor?: string, limit = 25) {
   const query = new URLSearchParams({ limit: String(limit) });
@@ -503,6 +511,73 @@ export async function getRecovery(token: string, business: string): Promise<Reco
 
 export async function restoreStorefront(token: string, business: string, input: RecoveryRequest): Promise<RecoveryView> {
   const response = await fetch(`/v1/storefronts/recovery`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+    headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function issueChallenge(token: string): Promise<OnboardingChallenge> {
+  const response = await fetch(`/v1/onboarding/challenge`, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function startOnboarding(token: string, key: string, input: OnboardingStart): Promise<Business> {
+  const response = await fetch(`/v1/onboarding/start`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+    headers: { 'Idempotency-Key': key, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 201) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function getOnboarding(token: string, business: string): Promise<OnboardingState> {
+  const response = await fetch(`/v1/onboarding/state`, {
+    method: 'GET',
+    headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function completeOnboardingStep(token: string, business: string, step: string, input: OnboardingProfile): Promise<OnboardingState> {
+  const response = await fetch(`/v1/onboarding/steps/${encodeURIComponent(step)}/complete`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+    headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function latestDraft(token: string, business: string): Promise<CatalogDraft> {
+  const response = await fetch(`/v1/onboarding/catalog-drafts`, {
+    method: 'GET',
+    headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function reviewDraft(token: string, business: string, input: DraftCommand): Promise<CatalogDraft> {
+  const response = await fetch(`/v1/onboarding/catalog-drafts`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+    headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }
+  });
+  if (response.status !== 200) throw await response.json() as APIError;
+  return response.json();
+}
+
+export async function checkLaunch(token: string, business: string, input: LaunchInput): Promise<LaunchState> {
+  const response = await fetch(`/v1/onboarding/launch`, {
     method: 'POST',
     body: JSON.stringify(input),
     headers: { Authorization: 'Bearer ' + token, 'X-Business-Id': business, 'Content-Type': 'application/json' }

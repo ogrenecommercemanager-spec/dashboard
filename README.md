@@ -11,6 +11,8 @@ Compose runs migrations and fixture setup before starting the API as platform_ru
 
 ## Engineering records
 
+- [PRD 07 — Self-service onboarding closeout and remaining release gates](docs/prd-07-closeout.md)
+
 - [TB-03.8 API health, incident drill and request lookup](docs/tb-03-8.md)
 - [TB-03.7 route permissions and tenant isolation](docs/tb-03-7.md)
 - [TB-03.6 ownership transfer and account closure](docs/tb-03-6.md)

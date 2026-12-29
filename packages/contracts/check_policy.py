@@ -8,6 +8,13 @@ ROOT = Path(__file__).resolve().parents[2]
 # Alternatives describe different request shapes, never a fallback permission.
 # Identity operations act on the authenticated subject, irrespective of store.
 ROUTES = {
+    "POST /v1/onboarding/launch": "ownership.manage",
+    "GET /v1/onboarding/catalog-drafts": "ownership.manage",
+    "POST /v1/onboarding/catalog-drafts": "ownership.manage",
+    "POST /v1/onboarding/challenge": "identity",
+    "POST /v1/onboarding/start": "identity",
+    "GET /v1/onboarding/state": "ownership.manage",
+    "POST /v1/onboarding/steps/{step}/complete": "ownership.manage",
     "GET /v1/storefronts/recovery": "storefront.restore",
     "POST /v1/storefronts/recovery": "storefront.restore",
     "POST /v1/domains": "domains.manage",

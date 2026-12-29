@@ -37,22 +37,33 @@ pub(super) async fn run(
 ) -> Result<Record, Failure> {
     let mut tx = authorized(pool, ctx, "storefront.provision").await?;
     let provider = adapter.ok_or(Failure::Unavailable)?;
+    let dynamic;
     let alias = if ctx.business == uuid!("10000000-0000-4000-8000-000000000001") {
         "cedar"
     } else if ctx.business == uuid!("10000000-0000-4000-8000-000000000002") {
         "birch"
     } else {
-        return Err(Failure::Unavailable);
+        if !ctx.subject.email_verified {
+            return Err(Failure::Forbidden);
+        }
+        dynamic = repository::onboarding_alias(&mut tx, ctx.business)
+            .await?
+            .ok_or(Failure::Unavailable)?;
+        dynamic.as_str()
     };
+    let guided = alias.starts_with("shop-");
     let domain = format!("{alias}.localhost:{}", provider.preview_port);
     let (record, claimed) =
         repository::reserve(&mut tx, ctx.business, "06.3", &domain, ctx.request_id).await?;
     if record.preview_domain != domain || record.starter_version != "06.3" {
         return Err(Failure::Unavailable);
     }
+    if claimed && guided {
+        repository::dispatch(&mut tx, &record, ctx.request_id).await?;
+    }
     tx.commit().await?;
     if !claimed {
-        return Ok(record);
+        return Ok(with_access(record, &provider));
     }
     let client = reqwest::Client::builder()
         .no_proxy()
@@ -73,9 +84,29 @@ pub(super) async fn run(
     };
     let mut tx = authorized(pool, ctx, "storefront.provision").await?;
     let result = repository::finish(&mut tx, ctx.business, ctx.request_id, status).await?;
+    if guided {
+        repository::outcome(&mut tx, &result, ctx.request_id).await?;
+    }
     tx.commit().await?;
     tracing::info!(request_id=%ctx.request_id,repo_id=%record.repo_id,status,"local preview");
-    Ok(result)
+    Ok(with_access(result, &provider))
+}
+
+fn with_access(mut r: Record, provider: &LocalProvider) -> Record {
+    use hmac::{Hmac, Mac};
+    if r.status == "ready" && r.preview_domain.starts_with("shop-") {
+        let expires = jsonwebtoken::get_current_timestamp() + 60;
+        let mut mac =
+            Hmac::<sha2::Sha256>::new_from_slice(provider.capability.to_string().as_bytes())
+                .expect("HMAC key");
+        mac.update(format!("{}:{expires}", r.repo_id).as_bytes());
+        let sig = mac.finalize().into_bytes();
+        r.access = Some(format!(
+            "https://{}/?expires={expires}&sig={sig:x}",
+            r.preview_domain
+        ));
+    }
+    r
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]

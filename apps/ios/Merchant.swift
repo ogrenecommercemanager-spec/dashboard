@@ -1,7 +1,11 @@
 import SwiftUI
 import UserNotifications
 
+#if ONBOARDING_TEST
+let api = URL(string: "http://127.0.0.1:18074")!
+#else
 let api = URL(string: "http://127.0.0.1:18031")!
+#endif
 private struct Login: Decodable { let idToken: String }
 private enum LoginFailure: Error { case rejected }
 
@@ -14,6 +18,9 @@ final class CatalogSession {
   var token = ""
   var stores: [Business] = []
   var store: Business?
+  var setup: OnboardingState?
+  var draft: CatalogDraft?
+  var launch: LaunchState?
   var products: [Product] = []
   var product: Product?
   var name = ""
@@ -53,6 +60,9 @@ final class CatalogSession {
     orderID = ""
     tracking = ""
     fulfillment = nil
+    setup = nil
+    draft = nil
+    launch = nil
     store = nil
     products = []
     edit(nil)
@@ -115,6 +125,21 @@ final class CatalogSession {
     guard let id = UUID(uuidString: business.id) else { throw URLError(.cannotParseResponse) }
     products = try await listProducts(baseURL: api, token: token, business: id)
     store = business
+    if business.role == "owner" {
+      do {
+        let progress = try await getOnboarding(baseURL: api, token: token, business: id)
+        setup = progress
+        if progress.current_step != "profile" {
+          draft = try await latestDraft(baseURL: api, token: token, business: id)
+        }
+        if ["launch", "pilot", "rehearsed"].contains(progress.current_step) {
+          launch = try await checkLaunch(baseURL: api, token: token, business: id,
+            input: LaunchInput(action: "inspect", legal: false, contact: "", tax: false, shipping: 0))
+        }
+      } catch let e as APIError where e.code == "NOT_FOUND" || e.code == "FORBIDDEN" {
+        // Older stores and unverified demo accounts may have catalog access only.
+      }
+    }
   }
   func saveAlerts() async throws {
     guard let store, let business = UUID(uuidString: store.id) else { return }
@@ -166,7 +191,9 @@ final class CatalogSession {
   var body: some Scene {
     WindowGroup {
       CatalogScreen(session: session)
-        #if PARITY
+        #if ONBOARDING_TEST
+          .task { await onboardingParity(session) }
+        #elseif PARITY
           .task { await parity(session) }
         #endif
     }
@@ -197,6 +224,20 @@ struct CatalogScreen: View {
             Label(store.name, systemImage: "storefront").font(.headline)
             LabeledContent("Access", value: store.role.capitalized)
             Button("Switch business") { session.closeStore() }
+          }
+          if let setup = session.setup {
+            Section("Store setup") {
+              LabeledContent("Step", value: setup.current_step.capitalized)
+              if let zone = setup.timezone { LabeledContent("Time zone", value: zone) }
+              if let error = setup.last_error { Text(error) }
+              if let draft = session.draft { LabeledContent("Listing", value: draft.status.capitalized) }
+              if let check = session.launch {
+                if !check.stripe { Text("Stripe needs attention") }
+                if !check.tls { Text("Check the domain certificate") }
+                if !check.ready { Text("Review launch requirements on the dashboard") }
+                if check.rehearsal_payment != nil { Text("Simulated payment recorded") }
+              }
+            }
           }
           if let product = session.product {
             Section("Product details") {

@@ -134,3 +134,25 @@ GRANT SELECT, INSERT (business_id, starter_version, preview_domain, request_id),
 GRANT SELECT, INSERT (business_id,hostname,claimed,state),
     UPDATE (claimed,state,updated_at) ON domain_records TO platform_runtime;
 GRANT UPDATE (primary_domain) ON storefronts TO platform_runtime;
+
+GRANT SELECT, INSERT(user_id), UPDATE(used_at) ON verification_challenges TO platform_runtime;
+GRANT SELECT, INSERT(business_id,challenge_id), UPDATE(current_step,version,timezone,reference,last_error,updated_at)
+    ON onboarding_sessions TO platform_runtime;
+GRANT SELECT, INSERT(business_id,request_id,step,version) ON onboarding_step_events TO platform_runtime;
+
+GRANT SELECT,INSERT(business_id,id,source,brief,generator,suggestion),
+ UPDATE(status,product_id,approved_name,description,price,stock) ON catalog_drafts TO platform_runtime;
+GRANT SELECT,INSERT(business_id,draft_id,actor_id) ON generation_usage TO platform_runtime;
+GRANT SELECT,INSERT(actor_id),UPDATE(used) ON generation_allowances TO platform_runtime;
+-- Local listing projection only. No cart or checkout grant for a wizard product.
+CREATE OR REPLACE VIEW demo_public_products WITH (security_barrier=true) AS
+ SELECT store,sku,name,unit_price_minor,currency,available>0 AS in_stock FROM demo_listing_source
+ UNION ALL
+ SELECT 'shop-'||d.id::text,'FIRST',p.name,p.unit_price_minor,p.currency,d.stock>0
+ FROM catalog_drafts d JOIN products p ON p.business_id=d.business_id AND p.id=d.product_id
+ WHERE d.status='published' AND p.currency='USD' AND p.unit_price_minor>0;
+GRANT SELECT,INSERT(business_id,repo_id,correlation_id),UPDATE(correlation_id,attempts,updated_at)
+ ON provisioning_operations TO platform_runtime;
+GRANT UPDATE(legal_confirmed,contact,tax_confirmed,shipping_minor,launched_at)
+ ON onboarding_sessions TO platform_runtime;
+GRANT SELECT,INSERT(business_id,order_id,payment_id,amount_minor) ON onboarding_rehearsals TO platform_runtime;

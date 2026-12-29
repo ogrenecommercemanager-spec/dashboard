@@ -137,6 +137,9 @@ func listProducts(baseURL: URL, token: String, business: UUID) async throws -> [
         if '{id}' in path:
             args = ', id: string'
             swift_args = ', id: UUID'
+        if '{step}' in path:
+            args += ', step: string'
+            swift_args += ', step: String'
         ts_key = swift_key = ''
         if any(p['name'] == 'Idempotency-Key' for p in op['parameters']):
             args += ', key: string'
@@ -159,6 +162,9 @@ func listProducts(baseURL: URL, token: String, business: UUID) async throws -> [
         swift_auth = '' if public else '\n    request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")'
         ts_path = path.replace('{id}', '${encodeURIComponent(id)}')
         swift_path = path[1:].replace('{id}', r'\(id.uuidString)')
+        if '{step}' in path:
+            ts_path = ts_path.replace('{step}', '${encodeURIComponent(step)}')
+            swift_path = swift_path.replace('{step}', r'\(step)')
         result = f'[{model}]' if many else model
         ts += f"""
 export async function {fn}({ts_args}): Promise<{model}{'[]' if many else ''}> {{

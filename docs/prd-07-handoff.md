@@ -1,5 +1,7 @@
 # PRD 07 starting brief
 
+Archived after [local engineering closeout](prd-07-closeout.md). Use the [pilot record](tb-07-5-pilot.md) when the human walkthrough resumes.
+
 Start from the reviewed pair in the [PRD 06 handoff](prd-06-handoff.md). Confirm both PRs landed or explicitly use their matching review revisions. Read the self-service onboarding PRD, architecture, ADRs and [release gates](prd-06-closeout.md). Recheck dependencies on PRDs 03 through 06, 10 and 11. Keep deferred commerce work paused.
 
 ## Proposed first tracer for review

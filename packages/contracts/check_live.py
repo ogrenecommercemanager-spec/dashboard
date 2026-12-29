@@ -106,7 +106,9 @@ def check(port, method, path, expected, data=None, *, business=A, token="a", key
         assert UUID(rid).version == 4 and rid not in seen
         seen.add(rid)
         template = path.split("?")[0]
-        if path.startswith("/v1/memberships/"):
+        if path.startswith("/v1/onboarding/steps/"):
+            template = "/v1/onboarding/steps/{step}/complete"
+        elif path.startswith("/v1/memberships/"):
             template = "/v1/memberships/{id}"
         elif path.startswith("/v1/agent-grants/"):
             template = AGENT[1]
@@ -184,6 +186,10 @@ def route_matrix(port, accounts, product, issued, worker, manager, member):
     item = product["id"]
     order = dict(items=[dict(product_id=item, quantity=1)])
     payloads = {
+        "checkLaunch": dict(action="inspect", legal=False, contact="", tax=False, shipping=0),
+        "reviewDraft": dict(id=str(uuid4()), action="manual", brief="", image="", mime="", name="", description="", price=0, stock=0),
+        "startOnboarding": dict(name="Test", country="US", challenge_id=str(uuid4())),
+        "completeOnboardingStep": dict(version=1, timezone="UTC", reference=""),
         "restoreStorefront": dict(current_id=str(uuid4()), restore_id=str(uuid4())),
         "manageDomain": dict(hostname="cedar.test", action="inspect"),
         "recordFulfillment": dict(status="shipped",tracking="DEMO-1042",quantity=1),
@@ -221,8 +227,9 @@ def route_matrix(port, accounts, product, issued, worker, manager, member):
         assert ("requestBody" in op) == (name in payloads), name
         if "{id}" in path:
             path = path.replace("{id}", ids[name])
+        path = path.replace("{step}", "profile")
         body = payloads.get(name)
-        key = str(uuid4()) if name in ("createBusiness", "createOrder") else None
+        key = str(uuid4()) if name in ("createBusiness", "startOnboarding", "createOrder") else None
         scope = None if rule in ACCOUNT else store["id"]
         check(port, method, path, 401, body, token=None, business=scope, key=key)
         if rule == AGENT_ACTION:

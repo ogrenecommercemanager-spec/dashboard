@@ -10,6 +10,7 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
+pub(crate) use service::publish_first;
 
 use service::{Changes, Failure};
 use uuid::Uuid;

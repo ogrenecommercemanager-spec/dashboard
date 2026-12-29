@@ -8,10 +8,10 @@ import {join,extname} from 'node:path'
 
 export const local = {PATH:process.env.PATH,GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null'}
 const source = ['header.json','main.tsx','shop.css','index.html','build.mjs','storefront.generated.ts']
-export function scan(data) {
+export function scan(data, capability=process.env.PREVIEW_SESSION) {
   const text = data.toString()
   assert(!/PRIVATE KEY|sk_(live|test)_|postgres(ql)?:\/\/|Bearer |fixture-[ab]|DATABASE_URL|X-Business-Id|PREVIEW_SESSION/i.test(text))
-  assert(!text.includes(process.env.PREVIEW_SESSION))
+  assert(capability && !text.includes(capability))
 }
 
 export function prepare({root,shop,files,site},record,fail) {
