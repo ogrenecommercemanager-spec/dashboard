@@ -107,6 +107,96 @@ async fn create_inner(
     Ok(result)
 }
 
+#[derive(serde::Serialize, sqlx::FromRow)]
+pub struct Progress {
+    business_id: Uuid,
+    #[serde(skip)]
+    challenge_id: Uuid,
+    pub(super) current_step: String,
+    version: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    timezone: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reference: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_error: Option<String>,
+}
+pub(super) fn verified(user: &Identity) -> Result<(), Failure> {
+    if !user.email_verified || user.email.is_none() {
+        return Err(Failure::Denied);
+    }
+    Ok(())
+}
+pub async fn challenge(pool: &PgPool, user: &Identity) -> Result<Uuid, Failure> {
+    verified(user)?;
+    let (mut tx, actor) = begin(pool, user, Uuid::nil()).await?;
+    let ticket = repository::issue(&mut tx, actor)
+        .await?
+        .ok_or(Failure::Limited)?;
+    tx.commit().await?;
+    Ok(ticket)
+}
+pub async fn start(
+    pool: &PgPool,
+    user: &Identity,
+    key: Uuid,
+    input: super::Start,
+) -> Result<Business, Failure> {
+    verified(user)?;
+    if input.country != "US" {
+        return Err(Failure::Invalid);
+    }
+    create_inner(pool, user, key, &input.name, Some(input.challenge_id)).await
+}
+pub async fn progress(
+    pool: &PgPool,
+    ctx: &tenancy::Context,
+    change: Option<(String, super::Profile)>,
+) -> Result<Progress, Failure> {
+    verified(&ctx.subject)?;
+    let id = ctx.business;
+    let (mut tx, _) = begin(pool, &ctx.subject, id).await?;
+    if !tenancy::allowed(&mut tx, &ctx.subject, id, "ownership.manage").await? {
+        return Err(Failure::Denied);
+    }
+    let mut state = repository::session(&mut tx, id)
+        .await?
+        .ok_or(Failure::Missing)?;
+    if let Some((step, input)) = change {
+        if step != "profile" || input.version != 1 {
+            return Err(Failure::Conflict);
+        }
+        if !matches!(
+            input.timezone.as_str(),
+            "America/New_York"
+                | "America/Chicago"
+                | "America/Denver"
+                | "America/Los_Angeles"
+                | "America/Phoenix"
+                | "America/Anchorage"
+                | "Pacific/Honolulu"
+                | "UTC"
+        ) || input.reference.chars().count() > 500
+            || input.reference.chars().any(char::is_control)
+        {
+            return Err(Failure::Invalid);
+        }
+        if state.current_step == "profile" && state.version == input.version {
+            repository::profile(&mut tx, id, &input).await?;
+            repository::event(&mut tx, id, ctx.request_id, "profile", 2).await?;
+            state = repository::session(&mut tx, id)
+                .await?
+                .ok_or(Failure::Missing)?;
+        } else if state.timezone.as_ref() != Some(&input.timezone)
+            || state.reference.as_ref() != Some(&input.reference)
+        {
+            return Err(Failure::Conflict);
+        }
+    }
+    tx.commit().await?;
+    Ok(state)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -250,94 +340,4 @@ mod tests {
         );
         pool.close().await;
     }
-}
-
-#[derive(serde::Serialize, sqlx::FromRow)]
-pub struct Progress {
-    business_id: Uuid,
-    #[serde(skip)]
-    challenge_id: Uuid,
-    pub(super) current_step: String,
-    version: i32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    timezone: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    reference: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    last_error: Option<String>,
-}
-pub(super) fn verified(user: &Identity) -> Result<(), Failure> {
-    if !user.email_verified || user.email.is_none() {
-        return Err(Failure::Denied);
-    }
-    Ok(())
-}
-pub async fn challenge(pool: &PgPool, user: &Identity) -> Result<Uuid, Failure> {
-    verified(user)?;
-    let (mut tx, actor) = begin(pool, user, Uuid::nil()).await?;
-    let ticket = repository::issue(&mut tx, actor)
-        .await?
-        .ok_or(Failure::Limited)?;
-    tx.commit().await?;
-    Ok(ticket)
-}
-pub async fn start(
-    pool: &PgPool,
-    user: &Identity,
-    key: Uuid,
-    input: super::Start,
-) -> Result<Business, Failure> {
-    verified(user)?;
-    if input.country != "US" {
-        return Err(Failure::Invalid);
-    }
-    create_inner(pool, user, key, &input.name, Some(input.challenge_id)).await
-}
-pub async fn progress(
-    pool: &PgPool,
-    ctx: &tenancy::Context,
-    change: Option<(String, super::Profile)>,
-) -> Result<Progress, Failure> {
-    verified(&ctx.subject)?;
-    let id = ctx.business;
-    let (mut tx, _) = begin(pool, &ctx.subject, id).await?;
-    if !tenancy::allowed(&mut tx, &ctx.subject, id, "ownership.manage").await? {
-        return Err(Failure::Denied);
-    }
-    let mut state = repository::session(&mut tx, id)
-        .await?
-        .ok_or(Failure::Missing)?;
-    if let Some((step, input)) = change {
-        if step != "profile" || input.version != 1 {
-            return Err(Failure::Conflict);
-        }
-        if !matches!(
-            input.timezone.as_str(),
-            "America/New_York"
-                | "America/Chicago"
-                | "America/Denver"
-                | "America/Los_Angeles"
-                | "America/Phoenix"
-                | "America/Anchorage"
-                | "Pacific/Honolulu"
-                | "UTC"
-        ) || input.reference.chars().count() > 500
-            || input.reference.chars().any(char::is_control)
-        {
-            return Err(Failure::Invalid);
-        }
-        if state.current_step == "profile" && state.version == input.version {
-            repository::profile(&mut tx, id, &input).await?;
-            repository::event(&mut tx, id, ctx.request_id, "profile", 2).await?;
-            state = repository::session(&mut tx, id)
-                .await?
-                .ok_or(Failure::Missing)?;
-        } else if state.timezone.as_ref() != Some(&input.timezone)
-            || state.reference.as_ref() != Some(&input.reference)
-        {
-            return Err(Failure::Conflict);
-        }
-    }
-    tx.commit().await?;
-    Ok(state)
 }
