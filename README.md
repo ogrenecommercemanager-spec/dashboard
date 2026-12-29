@@ -1,5 +1,7 @@
 # OEM platform
 
+[PRD 06 results](docs/prd-06-closeout.md) · [Review and reproduce](docs/prd-06-handoff.md) · [PRD 07 handoff](docs/prd-07-handoff.md)
+
 [PRD 03 closeout](docs/prd-03-closeout.md) · [PRD 04 closeout](docs/prd-04-closeout.md) · [PRD 05 handoff](docs/prd-05-handoff.md) · [Slack operations](docs/slack-agent-plan.md) ·
 [Wave A walkthrough and local acceptance results](docs/tb-03-9.md)
 
@@ -8,6 +10,9 @@ The local dashboard reads a synthetic product through Axum and PostgreSQL. On a 
 Compose runs migrations and fixture setup before starting the API as platform_runtime. See [write checks and rollback](docs/tb-02-2.md).
 
 ## Engineering records
+
+- [PRD 07 — Self-service onboarding closeout and remaining release gates](docs/prd-07-closeout.md)
+- [PRD 08 — Merchant interfaces handoff](docs/prd-08-handoff.md)
 
 - [TB-03.8 API health, incident drill and request lookup](docs/tb-03-8.md)
 - [TB-03.7 route permissions and tenant isolation](docs/tb-03-7.md)

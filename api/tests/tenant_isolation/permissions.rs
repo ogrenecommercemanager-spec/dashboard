@@ -31,11 +31,15 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
         "billing_schedules",
         "billing_setup",
         "businesses",
+        "catalog_drafts",
         "checkout_offers",
         "checkout_orders",
         "delegated_agent_grants",
+        "domain_records",
         "fulfillment_work",
         "fulfillments",
+        "generation_allowances",
+        "generation_usage",
         "inventory_movements",
         "invitations",
         "memberships",
@@ -45,6 +49,9 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
         "notification_devices",
         "notification_history",
         "notification_outbox",
+        "onboarding_rehearsals",
+        "onboarding_sessions",
+        "onboarding_step_events",
         "order_items",
         "orders",
         "outbox_events",
@@ -54,12 +61,15 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
         "pricing_events",
         "product_variants",
         "products",
+        "provisioning_operations",
         "refund_requests",
         "statement_inputs",
+        "storefronts",
         "stripe_accounts",
         "stripe_events",
         "trial_events",
         "users",
+        "verification_challenges",
     ];
     assert_eq!(
         tables.iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>(),
@@ -87,6 +97,31 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
         for (name, read, insert, update, reference) in columns {
             let column = name.as_str();
             let may_insert = match table.as_str() {
+                "onboarding_rehearsals" => matches!(
+                    column,
+                    "business_id" | "order_id" | "payment_id" | "amount_minor"
+                ),
+                "provisioning_operations" => {
+                    matches!(column, "business_id" | "repo_id" | "correlation_id")
+                }
+                "catalog_drafts" => matches!(
+                    column,
+                    "business_id" | "id" | "source" | "brief" | "generator" | "suggestion"
+                ),
+                "generation_usage" => matches!(column, "business_id" | "draft_id" | "actor_id"),
+                "generation_allowances" => column == "actor_id",
+                "onboarding_sessions" => matches!(column, "business_id" | "challenge_id"),
+                "onboarding_step_events" => {
+                    matches!(column, "business_id" | "request_id" | "step" | "version")
+                }
+                "verification_challenges" => column == "user_id",
+                "domain_records" => {
+                    matches!(column, "business_id" | "hostname" | "claimed" | "state")
+                }
+                "storefronts" => matches!(
+                    column,
+                    "business_id" | "starter_version" | "preview_domain" | "request_id"
+                ),
                 "notification_contacts" => true,
                 "notification_outbox" => {
                     matches!(column, "business_id" | "order_id" | "kind" | "source_key")
@@ -252,8 +287,44 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
                 "businesses" | "orders" | "order_items" | "outbox_events" => true,
                 _ => false,
             };
-            let may_update = (table == "notification_devices"
-                && matches!(column, "orders" | "fulfillment" | "management"))
+            let may_update = (table == "provisioning_operations"
+                && matches!(column, "correlation_id" | "attempts" | "updated_at"))
+                || (table == "catalog_drafts"
+                    && matches!(
+                        column,
+                        "status"
+                            | "product_id"
+                            | "approved_name"
+                            | "description"
+                            | "price"
+                            | "stock"
+                    ))
+                || (table == "generation_allowances" && column == "used")
+                || (table == "verification_challenges" && column == "used_at")
+                || (table == "onboarding_sessions"
+                    && matches!(
+                        column,
+                        "legal_confirmed"
+                            | "contact"
+                            | "tax_confirmed"
+                            | "shipping_minor"
+                            | "launched_at"
+                            | "current_step"
+                            | "version"
+                            | "timezone"
+                            | "reference"
+                            | "last_error"
+                            | "updated_at"
+                    ))
+                || (table == "domain_records"
+                    && matches!(column, "claimed" | "state" | "updated_at"))
+                || (table == "storefronts"
+                    && matches!(
+                        column,
+                        "status" | "request_id" | "updated_at" | "primary_domain"
+                    ))
+                || (table == "notification_devices"
+                    && matches!(column, "orders" | "fulfillment" | "management"))
                 || (table == "checkout_offers" && column == "stock")
                 || (table == "payment_exceptions" && column == "fee_refund")
                 || (table == "merchant_transfers"

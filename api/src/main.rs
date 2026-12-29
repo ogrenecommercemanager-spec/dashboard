@@ -70,7 +70,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let owner_mode = project.is_ok();
     let router = match project {
         Ok(id) if local_only => {
-            app::owner_router(state, platform_api::firebase::Verifier::new(id)?)
+            let demo = id == "demo-oem-031";
+            let router = app::owner_router(state, platform_api::firebase::Verifier::new(id)?);
+            if let Ok(capability) = std::env::var("OEM_DEMO_PREVIEW_SESSION") {
+                if !demo {
+                    return Err("Preview lab requires the demo emulator".into());
+                }
+                router.layer(axum::Extension(platform_api::storefronts::LocalProvider {
+                    capability: capability.parse()?,
+                    adapter_port: std::env::var("OEM_DEMO_ADAPTER_PORT")?.parse()?,
+                    preview_port: std::env::var("OEM_DEMO_PREVIEW_PORT")?.parse()?,
+                }))
+            } else {
+                router
+            }
         }
         Err(std::env::VarError::NotPresent) => app::create_router(state),
         _ => return Err("owner tracer requires a local Firebase configuration".into()),

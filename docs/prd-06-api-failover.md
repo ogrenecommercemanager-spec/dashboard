@@ -1,6 +1,6 @@
 # PRD 06 addendum — Healthy API routing for every storefront
 
-This repository addendum supplements the original storefront PRD. Follow [ADR 0002](decisions/ADR-0002-storefront-api-routing.md). Work is planned. The existing dashboard proxy, readiness checks and frontend release rollback do not demonstrate API failover.
+This repository addendum supplements the original storefront PRD. Follow [ADR 0002](decisions/ADR-0002-storefront-api-routing.md). The [local drill](tb-06-1a.md) passed. Staging remains open. The existing dashboard proxy, readiness checks and frontend release rollback do not demonstrate API failover.
 
 ## Sequence
 

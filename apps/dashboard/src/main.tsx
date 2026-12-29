@@ -25,7 +25,7 @@ function App() {
 
   return <main style={{ fontFamily: 'system-ui', maxWidth: 640, margin: '5rem auto', padding: '0 1rem' }}>
     <h1>Platform — TB-01.1</h1>
-    {import.meta.env.DEV && <Catalog />}
+    {import.meta.env.DEV && <Catalog localPreviews={import.meta.env.VITE_LOCAL_PREVIEWS === '1'} />}
     <p>React → Rust API → PostgreSQL → Rust API → React</p>
     <button onClick={runTracer} disabled={loading}>{loading ? 'Working…' : 'Create and load demo business'}</button>
     {business && <section><h2>Database result: {business.name}</h2><p>Business ID: {business.id}</p></section>}

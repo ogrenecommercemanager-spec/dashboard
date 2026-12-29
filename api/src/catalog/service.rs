@@ -211,3 +211,30 @@ pub async fn inventory(
     tx.commit().await?;
     Ok(result)
 }
+
+// The onboarding service owns the transaction so publication and step advance commit together.
+pub(crate) async fn publish_first(
+    db: &mut sqlx::PgConnection,
+    ctx: &crate::tenancy::Context,
+    draft: Uuid,
+    name: &str,
+    price: i32,
+) -> sqlx::Result<Uuid> {
+    let input = Changes {
+        name: Some(name.into()),
+        slug: Some(format!("first-{draft}")),
+        unit_price_minor: Some(price),
+    };
+    let product = repository::save(db, ctx.business, None, &input)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
+    repository::audit(
+        db,
+        ctx.business,
+        product.id,
+        "product.created",
+        ctx.request_id,
+    )
+    .await?;
+    Ok(product.id)
+}

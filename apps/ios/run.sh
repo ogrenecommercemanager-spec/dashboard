@@ -4,7 +4,10 @@ cd "$(dirname "$0")"
 device=${1:?Pass an iPhone simulator UDID}
 id=local.oem.catalog
 flags=()
-if [[ ${2:-} == parity ]]; then
+if [[ ${2:-} == onboarding ]]; then
+  id+=.onboarding
+  flags=(-D ONBOARDING_TEST OnboardingParity.swift)
+elif [[ ${2:-} == parity ]]; then
   id+=.parity
   flags=(-D PARITY Parity.swift)
 fi
@@ -30,7 +33,9 @@ xcrun --sdk iphonesimulator swiftc -target "$(uname -m)-apple-ios17.0-simulator"
 codesign -s - "$app"
 xcrun simctl bootstatus "$device" -b
 xcrun simctl install "$device" "$app"
-if [[ $id == *.parity ]]; then
+if [[ $id == *.onboarding ]]; then
+  echo "Installed isolated onboarding test bundle"
+elif [[ $id == *.parity ]]; then
   python3 parity.py "$device" "$id"
 else
   xcrun simctl launch --terminate-running-process "$device" "$id"

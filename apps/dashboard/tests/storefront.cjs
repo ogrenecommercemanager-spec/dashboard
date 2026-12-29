@@ -38,6 +38,7 @@ async function run() {
       const click = name => owner.getByRole('button',{name,exact:true}).click()
       await click('Store A')
       await click('Cedar Candle')
+      assert.equal(await owner.getByRole('region',{name:'Storefront'}).count(),0)
       await click('Load inventory')
       await owner.getByText('Available to sell: 1',{exact:true}).waitFor()
       return owner

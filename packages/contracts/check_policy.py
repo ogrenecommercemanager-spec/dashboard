@@ -8,6 +8,17 @@ ROOT = Path(__file__).resolve().parents[2]
 # Alternatives describe different request shapes, never a fallback permission.
 # Identity operations act on the authenticated subject, irrespective of store.
 ROUTES = {
+    "POST /v1/onboarding/launch": "ownership.manage",
+    "GET /v1/onboarding/catalog-drafts": "ownership.manage",
+    "POST /v1/onboarding/catalog-drafts": "ownership.manage",
+    "POST /v1/onboarding/challenge": "identity",
+    "POST /v1/onboarding/start": "identity",
+    "GET /v1/onboarding/state": "ownership.manage",
+    "POST /v1/onboarding/steps/{step}/complete": "ownership.manage",
+    "GET /v1/storefronts/recovery": "storefront.restore",
+    "POST /v1/storefronts/recovery": "storefront.restore",
+    "POST /v1/domains": "domains.manage",
+    "POST /v1/storefronts": "storefront.provision",
     "POST /v1/notifications/ios": "orders.fulfill",
     "GET /v1/orders/{id}/fulfillment": "orders.fulfill",
     "POST /v1/orders/{id}/fulfillment": "orders.fulfill",
@@ -61,7 +72,7 @@ ROLES = {
     "employee": COMMON,
     "admin": MANAGERS,
     "owner": MANAGERS | {"inventory.adjust", "catalog.price", "staff.invite.admin", "staff.change",
-                         "staff.remove.admin", "agents.manage", "ownership.manage", "payments.settings"},
+                         "staff.remove.admin", "agents.manage", "ownership.manage", "storefront.provision", "storefront.restore", "domains.manage", "payments.settings"},
 }
 
 

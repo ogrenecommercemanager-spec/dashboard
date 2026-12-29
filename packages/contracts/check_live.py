@@ -85,7 +85,7 @@ def schema_check(value, schema):
     Draft4Validator(root, format_checker=FormatChecker()).validate(value)
 
 
-def check(port, method, path, expected, data=None, *, business=A, token="a", key=None, firebase=None):
+def check(port, method, path, expected, data=None, *, business=A, token="a", key=None, firebase=None, absent=False):
     headers = {"Content-Type": "application/json", "X-Request-Id": "untrusted"}
     if firebase:
         headers["Authorization"] = "Bearer " + firebase
@@ -106,7 +106,9 @@ def check(port, method, path, expected, data=None, *, business=A, token="a", key
         assert UUID(rid).version == 4 and rid not in seen
         seen.add(rid)
         template = path.split("?")[0]
-        if path.startswith("/v1/memberships/"):
+        if path.startswith("/v1/onboarding/steps/"):
+            template = "/v1/onboarding/steps/{step}/complete"
+        elif path.startswith("/v1/memberships/"):
             template = "/v1/memberships/{id}"
         elif path.startswith("/v1/agent-grants/"):
             template = AGENT[1]
@@ -117,6 +119,9 @@ def check(port, method, path, expected, data=None, *, business=A, token="a", key
         elif method == "PATCH":
             template = PRODUCTS + "/{id}"
         op = SPEC["paths"].get(template, {}).get(method.lower())
+        if absent:
+            assert op and expected == 404
+            op = None  # Router fallback, outside the enabled operation contract.
         if op:
             response = op["responses"][str(expected)]
             covered.add((template, method.lower(), str(expected)))
@@ -184,6 +189,12 @@ def route_matrix(port, accounts, product, issued, worker, manager, member):
     item = product["id"]
     order = dict(items=[dict(product_id=item, quantity=1)])
     payloads = {
+        "checkLaunch": dict(action="inspect", legal=False, contact="", tax=False, shipping=0),
+        "reviewDraft": dict(id=str(uuid4()), action="manual", brief="", image="", mime="", name="", description="", price=0, stock=0),
+        "startOnboarding": dict(name="Test", country="US", challenge_id=str(uuid4())),
+        "completeOnboardingStep": dict(version=1, timezone="UTC", reference=""),
+        "restoreStorefront": dict(current_id=str(uuid4()), restore_id=str(uuid4())),
+        "manageDomain": dict(hostname="cedar.test", action="inspect"),
         "recordFulfillment": dict(status="shipped",tracking="DEMO-1042",quantity=1),
         "adjustInventory": {"version": str(uuid4()), "available": 1, "delta": 1},
         "scheduleMonthly": dict(revision=0, trial_revision=0),
@@ -219,8 +230,9 @@ def route_matrix(port, accounts, product, issued, worker, manager, member):
         assert ("requestBody" in op) == (name in payloads), name
         if "{id}" in path:
             path = path.replace("{id}", ids[name])
+        path = path.replace("{step}", "profile")
         body = payloads.get(name)
-        key = str(uuid4()) if name in ("createBusiness", "createOrder") else None
+        key = str(uuid4()) if name in ("createBusiness", "startOnboarding", "createOrder") else None
         scope = None if rule in ACCOUNT else store["id"]
         check(port, method, path, 401, body, token=None, business=scope, key=key)
         if rule == AGENT_ACTION:
@@ -582,8 +594,26 @@ def run(port):
     check(port, "POST", ORDERS, 201, draft, key=key)
     draft["items"][0]["quantity"] = 2
     check(port, "POST", ORDERS, 409, draft, key=key)
+    # Compose has fixture tokens but no provisioning adapter or owner emulator.
+    providers = {
+        ("/v1/storefronts", "post"): None,
+        ("/v1/domains", "post"): {"hostname": "cedar.test", "action": "inspect"},
+        ("/v1/storefronts/recovery", "get"): None,
+        ("/v1/storefronts/recovery", "post"): {"current_id": str(uuid4()), "restore_id": str(uuid4())},
+    }
+    for (path, method), data in providers.items():
+        for status, scope, actor in [(401, A, None), (400, None, "a"), (403, A, "b"), (503, A, "a")]:
+            check(port, method.upper(), path, status, data, business=scope, token=actor)
+    owner_only = {"issueChallenge", "startOnboarding", "getOnboarding", "completeOnboardingStep",
+                  "latestDraft", "reviewDraft", "checkLaunch"}
+    disabled = {(path, method) for path, ops in SPEC["paths"].items()
+                for method, op in ops.items() if op["operationId"] in owner_only}
+    assert len(disabled) == len(owner_only)
+    for path, method in sorted(disabled):
+        check(port, method.upper(), path.replace("{step}", "profile"), 404, absent=True)
     expected = {(path, method, status) for path, ops in SPEC["paths"].items() if path not in ("/v1/orders/{id}/fulfillment", "/v1/cart", "/v1/cart/drafts", "/v1/storefront/product", "/v1/products/{id}/inventory") and path not in OWNER + TEAM + MEMBERS + AGENT + ("/v1/ownership", "/v1/pricing", "/v1/checkout", "/v1/refunds", "/v1/statements", "/v1/merchant-transfers", "/v1/checkout/webhooks", "/v1/billing/webhooks", "/v1/billing/setup", "/v1/billing/monthly", "/v1/trial/extensions", "/v1/stripe/status", "/v1/stripe/onboarding-link", "/v1/payments/webhooks")
-                for method, op in ops.items() for status in op["responses"] if status != "500"}
+                for method, op in ops.items() if (path, method) not in providers and (path, method) not in disabled
+                for status in op["responses"] if status != "500"}
     assert expected <= covered, expected - covered
     print(f"Verified {len(seen)} responses and {len(covered)} documented operation/status pairs")
 

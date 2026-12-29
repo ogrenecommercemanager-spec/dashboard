@@ -8,12 +8,19 @@ Start with [openapi.json](../../packages/contracts/openapi.json). Search its uni
 
 | Method and path | Client operation | Rust module and handler | Input | Success |
 | --- | --- | --- | --- | --- |
+| POST /v1/onboarding/challenge | issueChallenge | onboarding::challenge | — | 200 OnboardingChallenge |
+| POST /v1/onboarding/start | startOnboarding | onboarding::start | OnboardingStart | 201 Business |
+| GET /v1/onboarding/state | getOnboarding | onboarding::state | — | 200 OnboardingState |
+| POST /v1/onboarding/steps/{step}/complete | completeOnboardingStep | onboarding::complete | OnboardingProfile | 200 OnboardingState |
+| GET /v1/onboarding/catalog-drafts | latestDraft | onboarding::latest | — | 200 CatalogDraft |
+| POST /v1/onboarding/catalog-drafts | reviewDraft | onboarding::draft | DraftCommand | 200 CatalogDraft |
+| POST /v1/onboarding/launch | checkLaunch | onboarding::launch | LaunchInput | 200 LaunchState |
 | GET /v1/products | listProducts | catalog::list | Optional limit and cursor | 200 Product array, optional X-Next-Cursor |
 | POST /v1/products | createProduct | catalog::create | NewProduct | 201 Product |
 | PATCH /v1/products/{id} | updateProduct | catalog::update | UUID and ProductChanges | 200 Product |
 | POST /v1/orders | createOrder | orders::create | Idempotency-Key and NewOrder | 201 DraftOrder, including replay |
 
-These routes currently use synthetic owners in local mode. The generated `listProductsPage` helper retrieves one page. `listProducts` retrieves all pages. The two /v1/dev business fixtures and /healthz and /readyz probes are operational helpers outside the merchant client contract. Storefronts need a separate public catalog operation in PRD 06. Never ship a merchant fixture token in a storefront.
+These routes currently use synthetic owners in local mode. The generated `listProductsPage` helper retrieves one page. `listProducts` retrieves all pages. The two /v1/dev business fixtures and /healthz and /readyz probes are operational helpers outside the merchant client contract. The shop uses packages/contracts/storefront.generated.ts for public GET /v1/storefront/product with store and sku. Private storefront provisioning, domain management and recovery use owner authorization and tenant-scoped database access. Never ship a merchant fixture token in a storefront.
 
 ## Where files go
 

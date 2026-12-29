@@ -1,3 +1,4 @@
+import { Onboarding } from './Onboarding';
 import { FulfillmentPanel } from './FulfillmentPanel';
 import {Pricing} from './Pricing';
 import { RequestError, requestRef } from './RequestError';
@@ -49,7 +50,7 @@ export function Owner() {
     </header>
     {!identity && new URLSearchParams(location.search).has('stripe') &&
       <p>Return to your original dashboard tab and refresh payments. Only verified Stripe status can enable test payments.</p>}
-    {identity ? <Workspace session={identity} /> :
+    {identity ? (import.meta.env.DEV && import.meta.env.VITE_ONBOARDING === '1' ? <Onboarding user={identity.user} /> : <Workspace session={identity} />) :
       <form onSubmit={enter}>
         <h1>Workspace sign-in</h1>
         <p>Use a disposable email and password for this local demo.</p>

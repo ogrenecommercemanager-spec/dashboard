@@ -21,6 +21,12 @@ fn configure(state: AppState, verifier: Option<crate::firebase::Verifier>) -> Ro
     let router = Router::new();
     let router = if state.local_only {
         router
+            .route("/v1/domains", post(crate::domains::manage))
+            .route(
+                "/v1/storefronts/recovery",
+                get(crate::storefronts::recovery).post(crate::storefronts::restore),
+            )
+            .route("/v1/storefronts", post(crate::storefronts::provision))
             .route("/v1/storefront/product", get(crate::catalog::listing))
             .route(
                 "/v1/products/{id}/inventory",
@@ -87,6 +93,21 @@ fn configure(state: AppState, verifier: Option<crate::firebase::Verifier>) -> Ro
             )
             .route("/v1/agent-mode", post(crate::agents::mode))
             .route("/v1/agent/description-drafts", post(crate::agents::draft))
+            .route(
+                "/v1/onboarding/challenge",
+                post(crate::onboarding::challenge),
+            )
+            .route(
+                "/v1/onboarding/catalog-drafts",
+                get(crate::onboarding::latest).post(crate::onboarding::draft),
+            )
+            .route("/v1/onboarding/launch", post(crate::onboarding::launch))
+            .route("/v1/onboarding/start", post(crate::onboarding::start))
+            .route("/v1/onboarding/state", get(crate::onboarding::state))
+            .route(
+                "/v1/onboarding/steps/{step}/complete",
+                post(crate::onboarding::complete),
+            )
             .route("/v1/memberships", get(crate::team::members))
             .route(
                 "/v1/memberships/{id}",
