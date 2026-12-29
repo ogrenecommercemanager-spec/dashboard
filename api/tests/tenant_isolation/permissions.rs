@@ -34,6 +34,7 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
         "checkout_offers",
         "checkout_orders",
         "delegated_agent_grants",
+        "domain_records",
         "fulfillment_work",
         "fulfillments",
         "inventory_movements",
@@ -56,6 +57,7 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
         "products",
         "refund_requests",
         "statement_inputs",
+        "storefronts",
         "stripe_accounts",
         "stripe_events",
         "trial_events",
@@ -87,6 +89,13 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
         for (name, read, insert, update, reference) in columns {
             let column = name.as_str();
             let may_insert = match table.as_str() {
+                "domain_records" => {
+                    matches!(column, "business_id" | "hostname" | "claimed" | "state")
+                }
+                "storefronts" => matches!(
+                    column,
+                    "business_id" | "starter_version" | "preview_domain" | "request_id"
+                ),
                 "notification_contacts" => true,
                 "notification_outbox" => {
                     matches!(column, "business_id" | "order_id" | "kind" | "source_key")
@@ -252,8 +261,15 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
                 "businesses" | "orders" | "order_items" | "outbox_events" => true,
                 _ => false,
             };
-            let may_update = (table == "notification_devices"
-                && matches!(column, "orders" | "fulfillment" | "management"))
+            let may_update = (table == "domain_records"
+                && matches!(column, "claimed" | "state" | "updated_at"))
+                || (table == "storefronts"
+                    && matches!(
+                        column,
+                        "status" | "request_id" | "updated_at" | "primary_domain"
+                    ))
+                || (table == "notification_devices"
+                    && matches!(column, "orders" | "fulfillment" | "management"))
                 || (table == "checkout_offers" && column == "stock")
                 || (table == "payment_exceptions" && column == "fee_refund")
                 || (table == "merchant_transfers"

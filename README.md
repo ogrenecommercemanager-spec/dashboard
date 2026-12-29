@@ -1,5 +1,7 @@
 # OEM platform
 
+[PRD 06 results](docs/prd-06-closeout.md) · [Review and reproduce](docs/prd-06-handoff.md) · [PRD 07 handoff](docs/prd-07-handoff.md)
+
 [PRD 03 closeout](docs/prd-03-closeout.md) · [PRD 04 closeout](docs/prd-04-closeout.md) · [PRD 05 handoff](docs/prd-05-handoff.md) · [Slack operations](docs/slack-agent-plan.md) ·
 [Wave A walkthrough and local acceptance results](docs/tb-03-9.md)
 

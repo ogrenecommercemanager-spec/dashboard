@@ -324,3 +324,6 @@ mod inventory;
 
 #[path = "tenant_isolation/cart.rs"]
 mod cart;
+
+#[path = "tenant_isolation/provision.rs"]
+mod provision;

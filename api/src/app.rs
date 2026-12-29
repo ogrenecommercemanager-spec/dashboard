@@ -21,6 +21,12 @@ fn configure(state: AppState, verifier: Option<crate::firebase::Verifier>) -> Ro
     let router = Router::new();
     let router = if state.local_only {
         router
+            .route("/v1/domains", post(crate::domains::manage))
+            .route(
+                "/v1/storefronts/recovery",
+                get(crate::storefronts::recovery).post(crate::storefronts::restore),
+            )
+            .route("/v1/storefronts", post(crate::storefronts::provision))
             .route("/v1/storefront/product", get(crate::catalog::listing))
             .route(
                 "/v1/products/{id}/inventory",

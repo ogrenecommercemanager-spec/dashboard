@@ -13,6 +13,9 @@
     "staff.remove.admin",
     "agents.manage",
     "ownership.manage",
+    "storefront.provision",
+    "storefront.restore",
+    "domains.manage",
     "orders.fulfill"
   ],
   "admin": [

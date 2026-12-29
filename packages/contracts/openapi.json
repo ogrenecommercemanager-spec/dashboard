@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "OEM local merchant API",
-    "version": "0.16.0"
+    "version": "0.19.0"
   },
   "paths": {
     "/v1/products": {
@@ -3025,6 +3025,265 @@
           }
         }
       }
+    },
+    "/v1/storefronts": {
+      "post": {
+        "operationId": "provisionStorefront",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Owner-only local preview. Repeat to read current status or retry a failed build.",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontPreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/domains": {
+      "post": {
+        "operationId": "manageDomain",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Local domain simulation. Prices in USD cents. Dates in days on the fixture clock.",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainView"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainAction"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/storefronts/recovery": {
+      "get": {
+        "operationId": "getRecovery",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Local operator release status. Restore only the advertised last healthy release for this business.",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryView"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "restoreStorefront",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Local operator release status. Restore only the advertised last healthy release for this business.",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryView"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoveryRequest"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4544,6 +4803,212 @@
           },
           "management": {
             "type": "boolean"
+          }
+        }
+      },
+      "StorefrontPreview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "business_id",
+          "repo_id",
+          "starter_version",
+          "preview_domain",
+          "status"
+        ],
+        "properties": {
+          "business_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "repo_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "starter_version": {
+            "type": "string"
+          },
+          "preview_domain": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "ready",
+              "failed"
+            ]
+          }
+        }
+      },
+      "DomainAction": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "hostname",
+          "action"
+        ],
+        "properties": {
+          "hostname": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "inspect",
+              "quote",
+              "purchase",
+              "renew_quote",
+              "renew",
+              "reconcile",
+              "connect",
+              "verify",
+              "activate",
+              "alias",
+              "disconnect",
+              "sync",
+              "transfer"
+            ]
+          },
+          "approval": {
+            "type": "string"
+          },
+          "registrar": {
+            "type": "string"
+          },
+          "accepted_minor": {
+            "type": "integer"
+          }
+        }
+      },
+      "DomainView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "hostname",
+          "primary_domain",
+          "challenge",
+          "status",
+          "manager",
+          "quote_id",
+          "operation",
+          "transfer",
+          "price_minor",
+          "contribution_minor",
+          "renewal_minor",
+          "expiry_day",
+          "action_day",
+          "tls_day",
+          "premium",
+          "verified",
+          "healthy"
+        ],
+        "properties": {
+          "hostname": {
+            "type": "string"
+          },
+          "primary_domain": {
+            "type": "string"
+          },
+          "challenge": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "manager": {
+            "type": "string"
+          },
+          "quote_id": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "transfer": {
+            "type": "string"
+          },
+          "price_minor": {
+            "type": "integer"
+          },
+          "contribution_minor": {
+            "type": "integer"
+          },
+          "renewal_minor": {
+            "type": "integer"
+          },
+          "expiry_day": {
+            "type": "integer"
+          },
+          "action_day": {
+            "type": "integer"
+          },
+          "tls_day": {
+            "type": "integer"
+          },
+          "premium": {
+            "type": "boolean"
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "healthy": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RecoveryRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "current_id",
+          "restore_id"
+        ],
+        "properties": {
+          "current_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "restore_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "RecoveryView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "business_id",
+          "current_id",
+          "restore_id",
+          "starter_version",
+          "status",
+          "digest"
+        ],
+        "properties": {
+          "business_id": {
+            "type": "string"
+          },
+          "current_id": {
+            "type": "string"
+          },
+          "restore_id": {
+            "type": "string"
+          },
+          "starter_version": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "healthy",
+              "unhealthy",
+              "maintenance"
+            ]
+          },
+          "digest": {
+            "type": "string"
           }
         }
       }

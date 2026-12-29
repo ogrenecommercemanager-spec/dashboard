@@ -184,6 +184,8 @@ def route_matrix(port, accounts, product, issued, worker, manager, member):
     item = product["id"]
     order = dict(items=[dict(product_id=item, quantity=1)])
     payloads = {
+        "restoreStorefront": dict(current_id=str(uuid4()), restore_id=str(uuid4())),
+        "manageDomain": dict(hostname="cedar.test", action="inspect"),
         "recordFulfillment": dict(status="shipped",tracking="DEMO-1042",quantity=1),
         "adjustInventory": {"version": str(uuid4()), "available": 1, "delta": 1},
         "scheduleMonthly": dict(revision=0, trial_revision=0),

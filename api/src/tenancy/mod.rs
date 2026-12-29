@@ -118,6 +118,8 @@ fn limited_staff_permissions() {
             "inventory.adjust",
             "payments.settings",
             "staff.invite.admin",
+            "domains.manage",
+            "storefront.restore",
             "unknown",
         ] {
             assert!(!permits(role, action));

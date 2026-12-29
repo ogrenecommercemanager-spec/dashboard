@@ -1,3 +1,4 @@
+import { StorefrontSetup } from './StorefrontSetup';
 import { InventoryEditor } from './InventoryEditor';
 import { RequestError, requestRef } from './RequestError';
 import { Agents } from './Agents';
@@ -12,7 +13,7 @@ const stores = [
 ];
 type Store = typeof stores[number] & {role?:string};
 
-export function Catalog({ active, principal, onDenied }: {onDenied?:(reason:unknown)=>void;active?: Store; principal?: string}) {
+export function Catalog({ active, principal, onDenied, localPreviews = false }: {localPreviews?: boolean; onDenied?:(reason:unknown)=>void;active?: Store; principal?: string}) {
   // The workspace keys the catalog by business. A refreshed token for the
   // same store must not discard a draft confirmation or an in-progress edit.
   const [loaded, setStore] = useState<Store>();
@@ -110,6 +111,8 @@ export function Catalog({ active, principal, onDenied }: {onDenied?:(reason:unkn
     {stores.map(s => <button key={s.id} disabled={busy} aria-pressed={store === s}
       onClick={() => load(s)}>{s.label}</button>)}</>}
     {store && <>
+      {!active && localPreviews &&
+        <StorefrontSetup key={store.id} id={store.id} token={store.token} />}
       <h3>{store.label} catalog</h3>
       {products.length ? <ul>{products.map(p => <li key={p.id}>
         <button disabled={busy} onClick={() => select(p)}>{p.name}</button>

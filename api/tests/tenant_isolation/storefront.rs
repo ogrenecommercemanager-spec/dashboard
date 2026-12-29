@@ -1,4 +1,6 @@
 use super::*;
+#[path = "failover.rs"]
+mod failover;
 
 #[sqlx::test(migrations = "./migrations")]
 async fn public_sku(admin: PgPool) {
@@ -63,8 +65,23 @@ async fn public_sku(admin: PgPool) {
             .status()
             .await
             .unwrap();
-        task.abort();
         assert!(status.success());
+        if let Some(starter) = std::env::var_os("OEM_STARTER") {
+            sqlx::query("UPDATE product_variants SET sku='BIRCH' WHERE business_id=$1")
+                .bind(B.business)
+                .execute(&admin)
+                .await
+                .unwrap();
+            let result = tokio::process::Command::new("node")
+                .arg("../apps/dashboard/tests/two-stores.mjs")
+                .arg(format!("http://{addr}"))
+                .arg(starter)
+                .status()
+                .await
+                .unwrap();
+            assert!(result.success());
+        }
+        task.abort();
     }
     let snapshot = super::inventory::call(&router, A, A.business, A.product, None, 200).await;
     sqlx::raw_sql("

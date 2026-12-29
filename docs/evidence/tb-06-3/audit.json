@@ -1,0 +1,508 @@
+{
+  "records": [
+    {
+      "time": "2026-12-28T22:58:21.879Z",
+      "request_id": "29237700-0ce0-4661-b42d-b84883deb880",
+      "actor": "local-release-operator",
+      "action": "register",
+      "release": {
+        "id": "eaa93df3-5a22-4095-91b2-c4b2d0b5ccf1",
+        "business": "10000000-0000-4000-8000-000000000001",
+        "repo": "032043c7-581a-4d00-985b-8bc27dc2ae11",
+        "starter": "06.3",
+        "commit": "dc5ae067c0986b19403fe0eead42705d4060b1fc",
+        "digest": "6f4db4bd7c650c3bd9f703c2f0809506db8f7ead9f6deb86c88a7cb6ebafe233"
+      },
+      "checks": {
+        "source": true,
+        "build": true,
+        "scan": true
+      },
+      "targets": [
+        {
+          "stage": "preview",
+          "url": "https://cedar.localhost:54376",
+          "api": "https://api.localhost:54376"
+        },
+        {
+          "stage": "staging",
+          "url": "https://cedar-staging.localhost:54376",
+          "api": "https://api-staging.localhost:54376"
+        },
+        {
+          "stage": "simulation",
+          "url": "https://cedar-simulation.localhost:54376",
+          "api": "https://api-simulation.localhost:54376"
+        }
+      ]
+    },
+    {
+      "time": "2026-12-28T22:58:22.017Z",
+      "request_id": "848367fa-165b-490c-ab50-77c3333b8d1e",
+      "actor": "local-release-operator",
+      "action": "activate",
+      "target": {
+        "stage": "preview",
+        "url": "https://cedar.localhost:54376",
+        "api": "https://api.localhost:54376"
+      },
+      "release": {
+        "id": "eaa93df3-5a22-4095-91b2-c4b2d0b5ccf1",
+        "business": "10000000-0000-4000-8000-000000000001",
+        "repo": "032043c7-581a-4d00-985b-8bc27dc2ae11",
+        "starter": "06.3",
+        "commit": "dc5ae067c0986b19403fe0eead42705d4060b1fc",
+        "digest": "6f4db4bd7c650c3bd9f703c2f0809506db8f7ead9f6deb86c88a7cb6ebafe233"
+      },
+      "checks": {
+        "request": "8b980983-f9d7-42d2-a169-cbc7551a258b",
+        "header": true,
+        "mobile": true,
+        "keyboard": true,
+        "metadata": true,
+        "csp": true
+      }
+    },
+    {
+      "time": "2026-12-28T22:58:22.157Z",
+      "request_id": "68dc8a0e-34c8-433a-85d0-80c297ebe228",
+      "actor": "local-release-operator",
+      "action": "activate",
+      "target": {
+        "stage": "staging",
+        "url": "https://cedar-staging.localhost:54376",
+        "api": "https://api-staging.localhost:54376"
+      },
+      "release": {
+        "id": "eaa93df3-5a22-4095-91b2-c4b2d0b5ccf1",
+        "business": "10000000-0000-4000-8000-000000000001",
+        "repo": "032043c7-581a-4d00-985b-8bc27dc2ae11",
+        "starter": "06.3",
+        "commit": "dc5ae067c0986b19403fe0eead42705d4060b1fc",
+        "digest": "6f4db4bd7c650c3bd9f703c2f0809506db8f7ead9f6deb86c88a7cb6ebafe233"
+      },
+      "checks": {
+        "request": "beaee815-7fd3-47ac-a2ac-6b1634cf930b",
+        "header": true,
+        "mobile": true,
+        "keyboard": true,
+        "metadata": true,
+        "csp": true
+      }
+    },
+    {
+      "time": "2026-12-28T22:58:22.318Z",
+      "request_id": "2a0225a3-a576-4054-8317-ffa6523024d5",
+      "actor": "local-release-operator",
+      "action": "activate",
+      "target": {
+        "stage": "simulation",
+        "url": "https://cedar-simulation.localhost:54376",
+        "api": "https://api-simulation.localhost:54376"
+      },
+      "release": {
+        "id": "eaa93df3-5a22-4095-91b2-c4b2d0b5ccf1",
+        "business": "10000000-0000-4000-8000-000000000001",
+        "repo": "032043c7-581a-4d00-985b-8bc27dc2ae11",
+        "starter": "06.3",
+        "commit": "dc5ae067c0986b19403fe0eead42705d4060b1fc",
+        "digest": "6f4db4bd7c650c3bd9f703c2f0809506db8f7ead9f6deb86c88a7cb6ebafe233"
+      },
+      "checks": {
+        "request": "b13426f6-5abf-43d8-acc6-8af45699b504",
+        "header": true,
+        "mobile": true,
+        "keyboard": true,
+        "metadata": true,
+        "csp": true
+      }
+    },
+    {
+      "time": "2026-12-28T22:58:22.320Z",
+      "request_id": "d0dba179-2c86-409e-a9a4-ef415c9378b9",
+      "actor": "local-release-operator",
+      "action": "register",
+      "release": {
+        "id": "6a4a29ef-7642-4276-aa29-e1b6ba4d0af8",
+        "business": "10000000-0000-4000-8000-000000000002",
+        "repo": "a2f44430-b90d-442b-a603-38f847cdd0eb",
+        "starter": "06.3",
+        "commit": "cf7e2492ba4935a42dc62987ca835f2f0f1022d2",
+        "digest": "34120e2ff812d3a7ce41e3fb24b9cc53bb03258db225d9e3269648dfbba6e8b7"
+      },
+      "checks": {
+        "source": true,
+        "build": true,
+        "scan": true
+      },
+      "targets": [
+        {
+          "stage": "preview",
+          "url": "https://birch.localhost:54376",
+          "api": "https://api.localhost:54376"
+        },
+        {
+          "stage": "staging",
+          "url": "https://birch-staging.localhost:54376",
+          "api": "https://api-staging.localhost:54376"
+        },
+        {
+          "stage": "simulation",
+          "url": "https://birch-simulation.localhost:54376",
+          "api": "https://api-simulation.localhost:54376"
+        }
+      ]
+    },
+    {
+      "time": "2026-12-28T22:58:22.453Z",
+      "request_id": "fdf243d6-441a-4eeb-b3da-67a10558b753",
+      "actor": "local-release-operator",
+      "action": "activate",
+      "target": {
+        "stage": "preview",
+        "url": "https://birch.localhost:54376",
+        "api": "https://api.localhost:54376"
+      },
+      "release": {
+        "id": "6a4a29ef-7642-4276-aa29-e1b6ba4d0af8",
+        "business": "10000000-0000-4000-8000-000000000002",
+        "repo": "a2f44430-b90d-442b-a603-38f847cdd0eb",
+        "starter": "06.3",
+        "commit": "cf7e2492ba4935a42dc62987ca835f2f0f1022d2",
+        "digest": "34120e2ff812d3a7ce41e3fb24b9cc53bb03258db225d9e3269648dfbba6e8b7"
+      },
+      "checks": {
+        "request": "5586d25b-7af7-4d7b-89e8-976c17920260",
+        "header": true,
+        "mobile": true,
+        "keyboard": true,
+        "metadata": true,
+        "csp": true
+      }
+    },
+    {
+      "time": "2026-12-28T22:58:22.591Z",
+      "request_id": "eeac3763-ed42-496c-8737-f2c93c206e7a",
+      "actor": "local-release-operator",
+      "action": "activate",
+      "target": {
+        "stage": "staging",
+        "url": "https://birch-staging.localhost:54376",
+        "api": "https://api-staging.localhost:54376"
+      },
+      "release": {
+        "id": "6a4a29ef-7642-4276-aa29-e1b6ba4d0af8",
+        "business": "10000000-0000-4000-8000-000000000002",
+        "repo": "a2f44430-b90d-442b-a603-38f847cdd0eb",
+        "starter": "06.3",
+        "commit": "cf7e2492ba4935a42dc62987ca835f2f0f1022d2",
+        "digest": "34120e2ff812d3a7ce41e3fb24b9cc53bb03258db225d9e3269648dfbba6e8b7"
+      },
+      "checks": {
+        "request": "fc1ca7bc-d1e6-4f95-9f95-dac2fb0034f0",
+        "header": true,
+        "mobile": true,
+        "keyboard": true,
+        "metadata": true,
+        "csp": true
+      }
+    },
+    {
+      "time": "2026-12-28T22:58:22.750Z",
+      "request_id": "adb77277-ef76-4cc4-a2c0-2c0c34fa209e",
+      "actor": "local-release-operator",
+      "action": "activate",
+      "target": {
+        "stage": "simulation",
+        "url": "https://birch-simulation.localhost:54376",
+        "api": "https://api-simulation.localhost:54376"
+      },
+      "release": {
+        "id": "6a4a29ef-7642-4276-aa29-e1b6ba4d0af8",
+        "business": "10000000-0000-4000-8000-000000000002",
+        "repo": "a2f44430-b90d-442b-a603-38f847cdd0eb",
+        "starter": "06.3",
+        "commit": "cf7e2492ba4935a42dc62987ca835f2f0f1022d2",
+        "digest": "34120e2ff812d3a7ce41e3fb24b9cc53bb03258db225d9e3269648dfbba6e8b7"
+      },
+      "checks": {
+        "request": "b4666294-bddc-4f0c-a3a4-e6201066f2a4",
+        "header": true,
+        "mobile": true,
+        "keyboard": true,
+        "metadata": true,
+        "csp": true
+      }
+    },
+    {
+      "time": "2026-12-28T22:58:23.526Z",
+      "request_id": "258bb549-bd2b-46cd-ae30-13da52961c94",
+      "actor": "local-release-operator",
+      "action": "register",
+      "release": {
+        "id": "e04ec9d0-d7fa-47fe-817c-3637941fd559",
+        "business": "10000000-0000-4000-8000-000000000001",
+        "repo": "032043c7-581a-4d00-985b-8bc27dc2ae11",
+        "starter": "06.3",
+        "commit": "fb3a013b32533dc8554b8cb4239f7646f5f02877",
+        "digest": "9cd4898bfbe28825ef5b0a93a479de412ee33da8394d71c822f37d45f2e65e39"
+      },
+      "checks": {
+        "source": true,
+        "build": true,
+        "scan": true
+      },
+      "targets": [
+        {
+          "stage": "preview",
+          "url": "https://cedar.localhost:54376",
+          "api": "https://api.localhost:54376"
+        },
+        {
+          "stage": "staging",
+          "url": "https://cedar-staging.localhost:54376",
+          "api": "https://api-staging.localhost:54376"
+        },
+        {
+          "stage": "simulation",
+          "url": "https://cedar-simulation.localhost:54376",
+          "api": "https://api-simulation.localhost:54376"
+        }
+      ]
+    },
+    {
+      "time": "2026-12-28T22:58:23.527Z",
+      "request_id": "74fa7b3a-050e-40be-9fd7-cb880876ee75",
+      "actor": "local-release-operator",
+      "action": "reject",
+      "target": {
+        "stage": "preview",
+        "url": "https://cedar.localhost:54376",
+        "api": "https://api.localhost:54376"
+      },
+      "release": {
+        "id": "e04ec9d0-d7fa-47fe-817c-3637941fd559",
+        "business": "10000000-0000-4000-8000-000000000001",
+        "repo": "032043c7-581a-4d00-985b-8bc27dc2ae11",
+        "starter": "06.3",
+        "commit": "fb3a013b32533dc8554b8cb4239f7646f5f02877",
+        "digest": "9cd4898bfbe28825ef5b0a93a479de412ee33da8394d71c822f37d45f2e65e39"
+      },
+      "prior": "eaa93df3-5a22-4095-91b2-c4b2d0b5ccf1",
+      "checks": {
+        "browser": false
+      }
+    },
+    {
+      "time": "2026-12-28T22:58:24.200Z",
+      "request_id": "b7bef5e8-5532-4b72-b294-1ea7c8166cd6",
+      "actor": "local-release-operator",
+      "action": "activate",
+      "target": {
+        "stage": "preview",
+        "url": "https://cedar.localhost:54376",
+        "api": "https://api.localhost:54376"
+      },
+      "release": {
+        "id": "e04ec9d0-d7fa-47fe-817c-3637941fd559",
+        "business": "10000000-0000-4000-8000-000000000001",
+        "repo": "032043c7-581a-4d00-985b-8bc27dc2ae11",
+        "starter": "06.3",
+        "commit": "fb3a013b32533dc8554b8cb4239f7646f5f02877",
+        "digest": "9cd4898bfbe28825ef5b0a93a479de412ee33da8394d71c822f37d45f2e65e39"
+      },
+      "prior": "eaa93df3-5a22-4095-91b2-c4b2d0b5ccf1",
+      "checks": {
+        "request": "fcb516d8-33cb-4831-a462-560c30d94818",
+        "header": true,
+        "mobile": true,
+        "keyboard": true,
+        "metadata": true,
+        "csp": true,
+        "checkout_fixture": "0a23e99c-f171-407a-b122-3771517646d6"
+      }
+    },
+    {
+      "time": "2026-12-28T22:58:24.861Z",
+      "request_id": "9eeb5e8d-4e01-4c1c-86db-1ea078638e39",
+      "actor": "local-release-operator",
+      "action": "activate",
+      "target": {
+        "stage": "staging",
+        "url": "https://cedar-staging.localhost:54376",
+        "api": "https://api-staging.localhost:54376"
+      },
+      "release": {
+        "id": "e04ec9d0-d7fa-47fe-817c-3637941fd559",
+        "business": "10000000-0000-4000-8000-000000000001",
+        "repo": "032043c7-581a-4d00-985b-8bc27dc2ae11",
+        "starter": "06.3",
+        "commit": "fb3a013b32533dc8554b8cb4239f7646f5f02877",
+        "digest": "9cd4898bfbe28825ef5b0a93a479de412ee33da8394d71c822f37d45f2e65e39"
+      },
+      "prior": "eaa93df3-5a22-4095-91b2-c4b2d0b5ccf1",
+      "checks": {
+        "request": "dc223c50-0992-4e17-96ee-6e74402eebf3",
+        "header": true,
+        "mobile": true,
+        "keyboard": true,
+        "metadata": true,
+        "csp": true,
+        "checkout_fixture": "473cf826-9843-4bfb-b748-2e8d9f224928"
+      }
+    },
+    {
+      "time": "2026-12-28T22:58:25.517Z",
+      "request_id": "ca7060bf-b6a8-4489-95b4-74637eaf7123",
+      "actor": "local-release-operator",
+      "action": "activate",
+      "target": {
+        "stage": "simulation",
+        "url": "https://cedar-simulation.localhost:54376",
+        "api": "https://api-simulation.localhost:54376"
+      },
+      "release": {
+        "id": "e04ec9d0-d7fa-47fe-817c-3637941fd559",
+        "business": "10000000-0000-4000-8000-000000000001",
+        "repo": "032043c7-581a-4d00-985b-8bc27dc2ae11",
+        "starter": "06.3",
+        "commit": "fb3a013b32533dc8554b8cb4239f7646f5f02877",
+        "digest": "9cd4898bfbe28825ef5b0a93a479de412ee33da8394d71c822f37d45f2e65e39"
+      },
+      "prior": "eaa93df3-5a22-4095-91b2-c4b2d0b5ccf1",
+      "checks": {
+        "request": "00c35482-eef2-4198-9246-0c0d69dc79f2",
+        "header": true,
+        "mobile": true,
+        "keyboard": true,
+        "metadata": true,
+        "csp": true,
+        "checkout_fixture": "0c0d71a1-809d-4744-a69c-de25c38145fd"
+      }
+    },
+    {
+      "time": "2026-12-28T22:58:26.050Z",
+      "request_id": "dbe58eb0-5327-4d6e-9322-64533188074e",
+      "actor": "local-release-operator",
+      "action": "activate",
+      "target": {
+        "stage": "preview",
+        "url": "https://cedar.localhost:54376",
+        "api": "https://api.localhost:54376"
+      },
+      "release": {
+        "id": "eaa93df3-5a22-4095-91b2-c4b2d0b5ccf1",
+        "business": "10000000-0000-4000-8000-000000000001",
+        "repo": "032043c7-581a-4d00-985b-8bc27dc2ae11",
+        "starter": "06.3",
+        "commit": "dc5ae067c0986b19403fe0eead42705d4060b1fc",
+        "digest": "6f4db4bd7c650c3bd9f703c2f0809506db8f7ead9f6deb86c88a7cb6ebafe233"
+      },
+      "prior": "e04ec9d0-d7fa-47fe-817c-3637941fd559",
+      "checks": {
+        "request": "dc27f281-2366-4ac3-ac5e-302acef5af4b",
+        "header": true,
+        "mobile": true,
+        "keyboard": true,
+        "metadata": true,
+        "csp": true
+      }
+    },
+    {
+      "time": "2026-12-28T22:58:26.182Z",
+      "request_id": "8228d258-82a4-4bb0-afa5-c32e2f266ff3",
+      "actor": "local-release-operator",
+      "action": "activate",
+      "target": {
+        "stage": "staging",
+        "url": "https://cedar-staging.localhost:54376",
+        "api": "https://api-staging.localhost:54376"
+      },
+      "release": {
+        "id": "eaa93df3-5a22-4095-91b2-c4b2d0b5ccf1",
+        "business": "10000000-0000-4000-8000-000000000001",
+        "repo": "032043c7-581a-4d00-985b-8bc27dc2ae11",
+        "starter": "06.3",
+        "commit": "dc5ae067c0986b19403fe0eead42705d4060b1fc",
+        "digest": "6f4db4bd7c650c3bd9f703c2f0809506db8f7ead9f6deb86c88a7cb6ebafe233"
+      },
+      "prior": "e04ec9d0-d7fa-47fe-817c-3637941fd559",
+      "checks": {
+        "request": "3b44e5d7-1589-492a-b1a8-41864cd9dc0c",
+        "header": true,
+        "mobile": true,
+        "keyboard": true,
+        "metadata": true,
+        "csp": true
+      }
+    },
+    {
+      "time": "2026-12-28T22:58:26.318Z",
+      "request_id": "98886a1e-b187-4bc0-af4a-009e5b5a36d1",
+      "actor": "local-release-operator",
+      "action": "activate",
+      "target": {
+        "stage": "simulation",
+        "url": "https://cedar-simulation.localhost:54376",
+        "api": "https://api-simulation.localhost:54376"
+      },
+      "release": {
+        "id": "eaa93df3-5a22-4095-91b2-c4b2d0b5ccf1",
+        "business": "10000000-0000-4000-8000-000000000001",
+        "repo": "032043c7-581a-4d00-985b-8bc27dc2ae11",
+        "starter": "06.3",
+        "commit": "dc5ae067c0986b19403fe0eead42705d4060b1fc",
+        "digest": "6f4db4bd7c650c3bd9f703c2f0809506db8f7ead9f6deb86c88a7cb6ebafe233"
+      },
+      "prior": "e04ec9d0-d7fa-47fe-817c-3637941fd559",
+      "checks": {
+        "request": "89ad1f26-f14b-4082-aeac-f8d7a24d214b",
+        "header": true,
+        "mobile": true,
+        "keyboard": true,
+        "metadata": true,
+        "csp": true
+      }
+    }
+  ],
+  "birchBefore": [
+    {
+      "url": "https://birch.localhost:54376",
+      "api": "https://api.localhost:54376",
+      "digest": "34120e2ff812d3a7ce41e3fb24b9cc53bb03258db225d9e3269648dfbba6e8b7",
+      "active": "6a4a29ef-7642-4276-aa29-e1b6ba4d0af8"
+    },
+    {
+      "url": "https://birch-staging.localhost:54376",
+      "api": "https://api-staging.localhost:54376",
+      "digest": "34120e2ff812d3a7ce41e3fb24b9cc53bb03258db225d9e3269648dfbba6e8b7",
+      "active": "6a4a29ef-7642-4276-aa29-e1b6ba4d0af8"
+    },
+    {
+      "url": "https://birch-simulation.localhost:54376",
+      "api": "https://api-simulation.localhost:54376",
+      "digest": "34120e2ff812d3a7ce41e3fb24b9cc53bb03258db225d9e3269648dfbba6e8b7",
+      "active": "6a4a29ef-7642-4276-aa29-e1b6ba4d0af8"
+    }
+  ],
+  "birchAfter": [
+    {
+      "url": "https://birch.localhost:54376",
+      "api": "https://api.localhost:54376",
+      "digest": "34120e2ff812d3a7ce41e3fb24b9cc53bb03258db225d9e3269648dfbba6e8b7",
+      "active": "6a4a29ef-7642-4276-aa29-e1b6ba4d0af8"
+    },
+    {
+      "url": "https://birch-staging.localhost:54376",
+      "api": "https://api-staging.localhost:54376",
+      "digest": "34120e2ff812d3a7ce41e3fb24b9cc53bb03258db225d9e3269648dfbba6e8b7",
+      "active": "6a4a29ef-7642-4276-aa29-e1b6ba4d0af8"
+    },
+    {
+      "url": "https://birch-simulation.localhost:54376",
+      "api": "https://api-simulation.localhost:54376",
+      "digest": "34120e2ff812d3a7ce41e3fb24b9cc53bb03258db225d9e3269648dfbba6e8b7",
+      "active": "6a4a29ef-7642-4276-aa29-e1b6ba4d0af8"
+    }
+  ]
+}
