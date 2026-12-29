@@ -8,6 +8,13 @@ Start with [openapi.json](../../packages/contracts/openapi.json). Search its uni
 
 | Method and path | Client operation | Rust module and handler | Input | Success |
 | --- | --- | --- | --- | --- |
+| POST /v1/onboarding/challenge | issueChallenge | onboarding::challenge | — | 200 OnboardingChallenge |
+| POST /v1/onboarding/start | startOnboarding | onboarding::start | OnboardingStart | 201 Business |
+| GET /v1/onboarding/state | getOnboarding | onboarding::state | — | 200 OnboardingState |
+| POST /v1/onboarding/steps/{step}/complete | completeOnboardingStep | onboarding::complete | OnboardingProfile | 200 OnboardingState |
+| GET /v1/onboarding/catalog-drafts | latestDraft | onboarding::latest | — | 200 CatalogDraft |
+| POST /v1/onboarding/catalog-drafts | reviewDraft | onboarding::draft | DraftCommand | 200 CatalogDraft |
+| POST /v1/onboarding/launch | checkLaunch | onboarding::launch | LaunchInput | 200 LaunchState |
 | GET /v1/products | listProducts | catalog::list | Optional limit and cursor | 200 Product array, optional X-Next-Cursor |
 | POST /v1/products | createProduct | catalog::create | NewProduct | 201 Product |
 | PATCH /v1/products/{id} | updateProduct | catalog::update | UUID and ProductChanges | 200 Product |

@@ -4,7 +4,7 @@ Review the [closeout](prd-06-closeout.md) and its six linked test reports. The [
 
 ## Review both repositories
 
-Both branches are codex/tb061 against main. Review [storefront-starter at 3e0c59a](https://github.com/ogrenecommercemanager-spec/storefront-starter/tree/3e0c59a37302147ba535f2d8f35c90073bcb31f3/shop) first, then dashboard at the revision containing this document. Keep the two checkouts side by side. The starter builds shop separately from its existing preview entry. Check the public client against the dashboard contract before accepting either change.
+Both branches are codex/tb061 against main. Review the local storefront-starter shop at `3e0c59a37302147ba535f2d8f35c90073bcb31f3` first, then dashboard at the revision containing this document. Keep the two checkouts side by side. The starter builds shop separately from its existing preview entry. Check the public client against the dashboard contract before accepting either change.
 
 ## Repeat the local checks
 

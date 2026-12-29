@@ -28,3 +28,13 @@ The final run passed 25 Rust library tests and 11 standard tenant tests. Six opt
 Stop the local adapter and unset VITE_ONBOARDING, VITE_PILOT and OEM_DEMO_PREVIEW_SESSION. Keep the payment block in place. Restore compatible prior application builds together if needed. Retain all five additive migrations and stored evidence. Do not delete tenant records or reverse migrations automatically.
 
 Closeout changed this report, the plan status, the starting brief and the README index. The separate Desktop plan points to this record. Verification included comparing all 50 pre-closeout files with the tested snapshot, reviewing the saved regression and rehearsal logs, checking local document links and running git diff --check. No application behavior changed during closeout.
+
+## Review and handoff
+
+Continue with the [PRD 08 handoff](prd-08-handoff.md). The dashboard review includes prerequisite b1202cd because main ended at e2dbfd2. Review the separate local storefront-starter revision 3e0c59a before merging. It was unpublished at handoff. Follow the [paired checkout instructions](prd-06-handoff.md).
+
+Use VITE_ONBOARDING for the guided lab and enable VITE_PILOT only for the rehearsal. The onboarding simulator targets port 18074. Ordinary merchant mode uses 18031. Mock generation units represent no provider charges.
+
+The review update indexes the handoff in README.md, maps seven operations in docs/architecture/api.md and corrects the starter reference in docs/prd-06-handoff.md. api/Dockerfile now copies the embedded candle fixture. packages/contracts/check_live.py checks missing owner routes and unavailable providers in the disposable fixture. Enabled paths still need the tracer labs.
+
+From api, cargo fmt --all -- --check and cargo clippy --all-targets --locked --offline -- -D warnings passed. From the repository root, python3 packages/contracts/check_policy.py reviewed 56 API operations and four infrastructure/demo operations. With migrated PostgreSQL 17, runtime, fixtures and contract_device SQL and a loopback fixture router, python3 packages/contracts/check_live.py --disposable-port 18078 verified 90 responses and 41 documented operation/status pairs. The release image still needs CI verification. If packaging fails, retain the prior image and investigate the build context. Revert documentation and test changes independently if needed.
