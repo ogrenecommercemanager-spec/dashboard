@@ -3771,6 +3771,142 @@
           }
         }
       }
+    },
+    "/v1/agent-reviews": {
+      "get": {
+        "operationId": "listAgentReviews",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Latest description preview per product",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgentReview"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "decideAgentReview",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Business-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "200": {
+            "description": "Immutable human decision receipt. Simulation only.",
+            "headers": {
+              "X-Request-Id": {
+                "required": true,
+                "description": "Server-generated correlation ID",
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentReview"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewDecision"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3822,6 +3958,11 @@
           "slug"
         ],
         "properties": {
+          "version": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Opaque revision for the next edit."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -3897,6 +4038,11 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "expected_version": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Revision from the original read. A stale revision returns 409 PRODUCT_CONFLICT. Omitted by legacy clients."
+          },
           "name": {
             "type": "string",
             "pattern": "\\S"
@@ -4055,7 +4201,8 @@
             "enum": [
               "owner",
               "admin",
-              "employee"
+              "employee",
+              "catalog_only"
             ]
           }
         }
@@ -4091,7 +4238,8 @@
             "type": "string",
             "enum": [
               "admin",
-              "employee"
+              "employee",
+              "catalog_only"
             ]
           }
         }
@@ -4119,7 +4267,8 @@
             "type": "string",
             "enum": [
               "admin",
-              "employee"
+              "employee",
+              "catalog_only"
             ]
           },
           "status": {
@@ -4182,7 +4331,8 @@
             "type": "string",
             "enum": [
               "admin",
-              "employee"
+              "employee",
+              "catalog_only"
             ]
           },
           "status": {
@@ -4205,7 +4355,8 @@
             "type": "string",
             "enum": [
               "admin",
-              "employee"
+              "employee",
+              "catalog_only"
             ]
           }
         }
@@ -5794,6 +5945,104 @@
           "smoke",
           "ready"
         ]
+      },
+      "ReviewDecision": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "product_id",
+          "product_version",
+          "revision",
+          "policy",
+          "decision"
+        ],
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_version": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "policy": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "rejected"
+            ]
+          }
+        }
+      },
+      "AgentReview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "product_id",
+          "product_version",
+          "revision",
+          "policy",
+          "product_name",
+          "grant_id",
+          "previous_copy",
+          "proposed_copy",
+          "status"
+        ],
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_version": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "policy": {
+            "type": "string"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "grant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "previous_copy": {
+            "type": "string"
+          },
+          "proposed_copy": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "awaiting_approval",
+              "simulated",
+              "rejected",
+              "blocked",
+              "budget_exhausted"
+            ]
+          },
+          "reviewer": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
       }
     }
   }

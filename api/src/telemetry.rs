@@ -120,6 +120,7 @@ pub fn policy(business: Uuid, name: Option<String>, role: Option<&str>, action: 
         t.role = match role {
             Some("owner") => Some("owner"),
             Some("admin") => Some("admin"),
+            Some("catalog_only") => Some("catalog_only"),
             Some("employee") => Some("employee"),
             _ => None,
         };

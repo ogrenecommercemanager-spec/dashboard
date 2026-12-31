@@ -177,21 +177,126 @@ async fn paid_handoff(admin: PgPool) {
     submit(&pool, ids[6], ship, 2, "TRACK", 403).await;
     crate::notifications::tests::exercise(&admin, &pool, BUSINESS).await;
     if std::env::var_os("OEM_TEST_BROWSER").is_some() {
+        let mobile = std::env::var_os("OEM_IOS_DEVICE").is_some();
+        let order = if mobile {
+            Some(mobile_order(&admin, &pool).await)
+        } else {
+            None
+        };
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let router = create_router(AppState {
             pool,
             local_only: true,
         });
+        let router =
+            if let Some(id) = order.filter(|_| std::env::var_os("OEM_LOSE_SHIPMENT").is_some()) {
+                use axum::{
+                    extract::Request,
+                    middleware::{self, Next},
+                };
+                let lost = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                router.layer(middleware::from_fn(move |req: Request, next: Next| {
+                    let lost = lost.clone();
+                    async move {
+                        let target = req.method() == "POST"
+                            && req
+                                .uri()
+                                .path()
+                                .eq_ignore_ascii_case(&format!("/v1/orders/{id}/fulfillment"));
+                        let result = next.run(req).await;
+                        if target
+                            && result.status().is_success()
+                            && !lost.swap(true, std::sync::atomic::Ordering::SeqCst)
+                        {
+                            return axum::http::StatusCode::BAD_GATEWAY.into_response();
+                        }
+                        result
+                    }
+                }))
+            } else {
+                router
+            };
         let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
         let result = tokio::process::Command::new("node")
             .arg("../apps/dashboard/tests/fulfillment.cjs")
             .arg(format!("http://{addr}"))
             .args(ids.iter().map(Uuid::to_string))
+            .args(order.map(|id| id.to_string()))
             .status()
             .await
             .unwrap();
         task.abort();
         assert!(result.success());
+        if let Some(id) = order {
+            verify_mobile_shipment(&admin, id).await;
+        }
     }
+}
+
+// Add a paid order after the notification suite has checked its exact event totals.
+async fn mobile_order(admin: &PgPool, pool: &PgPool) -> Uuid {
+    let order = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO orders(id,business_id,actor_id,request_id,idempotency_key)
+        SELECT $1,business_id,user_id,gen_random_uuid(),gen_random_uuid()
+        FROM memberships WHERE business_id=$2 AND role='owner' AND status='active'",
+    )
+    .bind(order)
+    .bind(BUSINESS)
+    .execute(admin)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO order_items(business_id,order_id,product_id,name,slug,quantity,unit_price_minor,currency)
+        SELECT business_id,$1,id,name,slug,2,unit_price_minor,currency FROM products
+        WHERE business_id=$2 AND slug='cedar-candle'")
+        .bind(order).bind(BUSINESS).execute(admin).await.unwrap();
+    sqlx::query("INSERT INTO checkout_orders(business_id,order_id,product_id,quantity,account,merchandise,discount,shipping,tax,rate,fee,session_id)
+        SELECT business_id,order_id,product_id,quantity,'acct_Fixture',quantity*unit_price_minor,0,0,0,0,0,'cs_test_'||replace(order_id::text,'-','')
+        FROM order_items WHERE order_id=$1")
+        .bind(order).execute(admin).await.unwrap();
+    submit(pool, order, "shipped", 2, "REVOKED", 403).await;
+    payment(pool, order, 3600, &[]).await;
+    let captures: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM checkout_orders c
+        JOIN payment_ledger l USING(business_id,order_id)
+        WHERE c.business_id=$1 AND c.order_id=$2 AND c.shipped IS FALSE
+        AND l.action='capture' AND l.provider_id=c.paid_intent AND l.scope=c.account
+        AND l.amount_minor=3600 AND l.amount_minor=c.merchandise+c.shipping+c.tax",
+    )
+    .bind(BUSINESS)
+    .bind(order)
+    .fetch_one(admin)
+    .await
+    .unwrap();
+    assert_eq!(captures, 1);
+    submit(pool, order, "shipped", 2, "REVOKED", 403).await;
+    order
+}
+
+async fn verify_mobile_shipment(admin: &PgPool, order: Uuid) {
+    let rows: Vec<(Uuid, Uuid, Uuid, String, i32, String, bool)> = sqlx::query_as(
+        "SELECT f.business_id,f.actor_id,f.request_id,f.status,f.quantity,f.tracking,c.shipped
+        FROM fulfillments f JOIN checkout_orders c USING(business_id,order_id)
+        WHERE f.order_id=$1",
+    )
+    .bind(order)
+    .fetch_all(admin)
+    .await
+    .unwrap();
+    assert_eq!(rows.len(), 1);
+    let request = rows[0].2;
+    assert_eq!(
+        rows[0],
+        (
+            BUSINESS,
+            uuid!("20000000-0000-4000-8000-000000000001"),
+            request,
+            "shipped".into(),
+            2,
+            "MOBILE-083".into(),
+            true
+        )
+    );
+    println!("Mobile shipment order={order} request={request} capture=3600 events=1");
 }

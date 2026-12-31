@@ -18,15 +18,21 @@ export function Pricing({business,token}:{business:string;token:string}) {
   const [statementVersion,refreshStatement]=useState(0);
   const [review,setReview]=useState<PricingReview>();
   const [busy,setBusy]=useState(false);
+  const [denied,setDenied]=useState(false);
   const [failed,setFailed]=useState(false);
   const [cardVersion,setCardVersion]=useState(0);
   const [retry,setRetry]=useState(0);
   useEffect(()=>{
     let live=true;
     setFailed(false);
+    setDenied(false);
     setReview(undefined);
     pricingReview(token,business).then(data=>{if(live)setReview(data)})
-      .catch(()=>{if(live)setFailed(true)});
+      .catch(error=>{
+        if (!live) return;
+        if (error?.code === 'FORBIDDEN') setDenied(true);
+        else setFailed(true);
+      });
     return ()=>{live=false};
   },[business,token,retry]);
 
@@ -53,6 +59,7 @@ export function Pricing({business,token}:{business:string;token:string}) {
     } finally {setBusy(false)}
   }
 
+  if (denied) return <p role="alert">You don’t have access to this plan review.</p>;
   const pending=review?.pending;
   const reply=pending && review.side!==review.proposer;
   const options=['monthly',...(review?.commerce?['sales',...(reply?['hybrid']:[]),...(review.active?['info',...(reply?['promo']:[])]:[])]:[]),...(review?.active?['cancelled']:[])];

@@ -91,6 +91,10 @@ fn configure(state: AppState, verifier: Option<crate::firebase::Verifier>) -> Ro
                 "/v1/agent-grants/{id}",
                 axum::routing::delete(crate::agents::revoke),
             )
+            .route(
+                "/v1/agent-reviews",
+                get(crate::agents::reviews).post(crate::agents::decide),
+            )
             .route("/v1/agent-mode", post(crate::agents::mode))
             .route("/v1/agent/description-drafts", post(crate::agents::draft))
             .route(

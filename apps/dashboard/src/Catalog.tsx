@@ -4,7 +4,7 @@ import { RequestError, requestRef } from './RequestError';
 import { Agents } from './Agents';
 import { PriceInput } from './PriceInput';
 import { DraftOrderForm } from "./DraftOrderForm";
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { staffPolicyV1, createProduct, listProductsPage, updateProduct, type Product } from './catalog.generated';
 
 const stores = [
@@ -18,22 +18,27 @@ export function Catalog({ active, principal, onDenied, localPreviews = false }: 
   // same store must not discard a draft confirmation or an in-progress edit.
   const [loaded, setStore] = useState<Store>();
   const store = loaded && (active ?? loaded);
+  const request = useRef(0);
   useEffect(() => {
-    if (active && !loaded) void load(active);
-  }, [active, loaded]);
+    if (active) void load(active);
+    return () => { request.current++; };
+  }, [active?.id]);
   const permissions = staffPolicyV1[active ? active.role ?? '' : 'owner'] ?? [];
   const [products, setProducts] = useState<Product[]>([]);
   const [cursor, setCursor] = useState<string>();
   const [editing, setEditing] = useState<Product>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [needsReload, setNeedsReload] = useState(false);
   const [notice, setNotice] = useState('');
 
   async function load(next: Store, after?: string) {
+    const attempt = ++request.current;
     setBusy(true);
     setError('');
     setNotice('');
     if (!after) {
+      setNeedsReload(false);
       setEditing(undefined);
       setStore(undefined);
       setCursor(undefined);
@@ -41,6 +46,7 @@ export function Catalog({ active, principal, onDenied, localPreviews = false }: 
     }
     try {
       const page = await listProductsPage(next.token, next.id, after);
+      if (attempt !== request.current) return;
       setProducts(previous => {
         // A locally created product can also appear on a later server page.
         const byId = new Map(previous.map(p => [p.id, p]));
@@ -50,11 +56,12 @@ export function Catalog({ active, principal, onDenied, localPreviews = false }: 
       setCursor(page.nextCursor);
       setStore(next);
     } catch (err) {
+      if (attempt !== request.current) return;
       if (onDenied && (err as {code?:string})?.code === 'FORBIDDEN') return onDenied(err);
       const id = (err as {request_id?: string} | null)?.request_id;
       setError('Could not load products.' + (id ? ' Request ID ' + id : ''));
     } finally {
-      setBusy(false);
+      if (attempt === request.current) setBusy(false);
     }
   }
 
@@ -66,7 +73,11 @@ export function Catalog({ active, principal, onDenied, localPreviews = false }: 
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!store || busy) return;
+    if (!store || busy || needsReload) return;
+    if (editing && !navigator.onLine) {
+      setError('Offline. Changes have not been sent. Reconnect and save again.');
+      return;
+    }
     const form = event.currentTarget;
     const data = new FormData(form);
     const name = String(data.get('name')).trim();
@@ -89,7 +100,7 @@ export function Catalog({ active, principal, onDenied, localPreviews = false }: 
     setBusy(true);
     try {
       const saved = editing
-        ? await updateProduct(store.token, store.id, editing.id, changes)
+        ? await updateProduct(store.token, store.id, editing.id, {...changes, expected_version: editing.version})
         : await createProduct(store.token, store.id, { name, slug, ...price });
       setProducts(editing ? products.map(p => p.id === saved.id ? saved : p) : [saved, ...products]);
       form.reset();
@@ -97,6 +108,14 @@ export function Catalog({ active, principal, onDenied, localPreviews = false }: 
       setNotice(editing ? 'Product updated.' : 'Product created.');
     } catch (err) {
       if (onDenied && (err as {code?:string})?.code === 'FORBIDDEN') return onDenied(err);
+      const code = (err as {code?:string} | null)?.code;
+      if (editing && (!code || code === 'PRODUCT_CONFLICT' || code === 'DB_ERROR')) {
+        setNeedsReload(true);
+        setError((code === 'PRODUCT_CONFLICT'
+          ? 'Another editor changed this product. Reload to see the latest price.'
+          : 'Save unconfirmed. Reload to check the saved product before trying again.') + requestRef(err));
+        return;
+      }
       setError(((err as {code?: string} | null)?.code === 'DUPLICATE_SLUG'
         ? 'That slug is already in use in this store.'
         : 'Could not confirm the save. Reload the store to check.') + requestRef(err));
@@ -110,17 +129,21 @@ export function Catalog({ active, principal, onDenied, localPreviews = false }: 
     {!active && <><p>Choose a local test owner.</p>
     {stores.map(s => <button key={s.id} disabled={busy} aria-pressed={store === s}
       onClick={() => load(s)}>{s.label}</button>)}</>}
+    {active && !busy && !editing && <button onClick={() => load(active)}>
+      {loaded ? 'Refresh catalog' : 'Retry catalog'}
+    </button>}
     {store && <>
       {!active && localPreviews &&
         <StorefrontSetup key={store.id} id={store.id} token={store.token} />}
       <h3>{store.label} catalog</h3>
       {products.length ? <ul>{products.map(p => <li key={p.id}>
-        <button disabled={busy} onClick={() => select(p)}>{p.name}</button>
+        <button disabled={busy || needsReload} onClick={() => select(p)}>{p.name}</button>
         <small> /{p.slug} · {p.unit_price_minor == null ? 'No price' : p.currency + ' ' + (p.unit_price_minor / 100).toFixed(2)}</small>
       </li>)}</ul> : <p>No products yet.</p>}
-      {cursor && <button disabled={busy} onClick={() => load(store, cursor)}>Load more products</button>}
+      {cursor && !needsReload && <button disabled={busy} onClick={() => load(store, cursor)}>Load more products</button>}
+      {needsReload && <button onClick={() => load(store)}>Reload catalog</button>}
       <form key={editing?.id ?? 'new'} onSubmit={save}>
-        <fieldset disabled={busy} style={{ display: 'grid', gap: 12, padding: 16 }}>
+        <fieldset disabled={busy || needsReload} style={{ display: 'grid', gap: 12, padding: 16 }}>
           <legend>{editing ? 'Edit product' : 'New product'}</legend>
           <label>Product name <input name="name" required defaultValue={editing?.name} /></label>
           <label>Slug <input name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*"
@@ -142,6 +165,6 @@ export function Catalog({ active, principal, onDenied, localPreviews = false }: 
     {(busy || notice) && <p role="status">{busy ? 'Working…' : notice}</p>}
   </section>
     {active && permissions.includes('agents.manage') &&
-      <Agents key={active.id} token={active.token} business={active.id} products={products} onDenied={onDenied}/>}
+      <Agents storeName={active.label} key={active.id} token={active.token} business={active.id} products={products} onDenied={onDenied}/>}
   </>;
 }

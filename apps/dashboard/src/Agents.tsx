@@ -1,7 +1,7 @@
 import { RequestError, requestRef } from './RequestError';
 import { useEffect, useRef, useState } from 'react';
 import {
-  agentState,
+  agentState, listAgentReviews, decideAgentReview, type AgentReview,
   grantAgent,
   revokeAgent,
   setAgentMode,
@@ -11,7 +11,7 @@ import {
 } from './catalog.generated';
 import { runDescriptionAgent } from './descriptionAgent';
 
-type Props = { token: string; business: string; products: Product[]; onDenied?: (reason:unknown) => void };
+type Props = { storeName: string; token: string; business: string; products: Product[]; onDenied?: (reason:unknown) => void };
 const labels: Record<string, string> = {
   granted: 'Access granted',
   revoked: 'Access revoked',
@@ -21,7 +21,8 @@ const labels: Record<string, string> = {
 };
 const when = (value: string) => new Date(value).toLocaleString();
 
-export function Agents({ token, business, products, onDenied }: Props) {
+export function Agents({ token, business, storeName, products, onDenied }: Props) {
+  const [reviews, setReviews] = useState<AgentReview[]>([]);
   const [state, setState] = useState<AgentState>();
   const [choice, setChoice] = useState('');
   const [error, setError] = useState('');
@@ -35,10 +36,11 @@ export function Agents({ token, business, products, onDenied }: Props) {
   const title = (id: string) => products.find((p) => p.id === id)?.name ?? 'Product ' + id.slice(0, 8);
   useEffect(() => {
     let current = true;
-    agentState(token, business)
-      .then((result) => {
+    Promise.all([agentState(token, business), listAgentReviews(token, business)])
+      .then(([result, rows]) => {
         if (!current) return;
         setState(result);
+        setReviews(rows);
         setNow(Date.now());
         for (const grant of result.grants) if (grant.status !== 'active') keys.current.delete(grant.id);
       })
@@ -73,6 +75,7 @@ export function Agents({ token, business, products, onDenied }: Props) {
       const e = reason as APIError;
       if (!agent && e?.code === 'FORBIDDEN') return onDenied?.(e);
       const text =
+        e?.code === 'REVIEW_CHANGED' ? 'This preview changed or access expired. Review the latest version.' :
         e?.code === 'FORBIDDEN'
           ? 'This grant is no longer available.'
           : e?.code === 'GRANT_EXHAUSTED'
@@ -81,6 +84,12 @@ export function Agents({ token, business, products, onDenied }: Props) {
       setError(text + (e?.request_id ? ' Request ID ' + e.request_id : ''));
     }
     refresh();
+  }
+  function decide(row: AgentReview, decision: 'approved' | 'rejected') {
+    const { product_id, product_version, revision, policy } = row;
+    return change(() => decideAgentReview(token, business, {
+      product_id, product_version, revision, policy, decision,
+    }));
   }
   return (
     <section className="agents">
@@ -190,6 +199,29 @@ export function Agents({ token, business, products, onDenied }: Props) {
               </article>
             );
           })}
+          {reviews.map(row => (
+            <article key={row.revision} aria-label="Description review">
+              <small>{storeName} · Description agent · Low risk</small>
+              <h3>{row.product_name}</h3>
+              <small>Previous simulation</small>
+              <p style={{whiteSpace:'pre-wrap'}}>{row.previous_copy || 'No description yet'}</p>
+              <small>Proposed description</small>
+              <blockquote>{row.proposed_copy}</blockquote>
+              <small>Revision {row.revision} · {row.policy}</small>
+              <p role="status">{({
+                awaiting_approval: 'Awaiting approval', simulated: 'Approved · Simulation complete',
+                rejected: 'Rejected', blocked: 'Approval unavailable · Check grant and pause status',
+                budget_exhausted: 'Preview limit reached for this grant',
+              } as Record<string,string>)[row.status]}</p>
+              {row.reviewer && <small>Reviewer {row.reviewer} · Request {row.request_id}</small>}
+              {!row.request_id && <>
+                <p>One simulation per grant. Nothing will go live.</p>
+                <button disabled={busy || row.status !== 'awaiting_approval' || row.policy !== 'description-preview-v1'}
+                  onClick={() => decide(row,'approved')}>Approve simulation</button>
+                <button className="remove" disabled={busy} onClick={() => decide(row,'rejected')}>Reject draft</button>
+              </>}
+            </article>
+          ))}
           {state.activity.length > 0 && (
             <>
               <h3>Recent activity</h3>

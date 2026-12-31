@@ -21,6 +21,7 @@ fn fail(request: Uuid, error: Failure) -> Response {
         Failure::Invalid => rejection(S::BAD_REQUEST, "INVALID_INPUT"),
         Failure::Denied => rejection(S::FORBIDDEN, "FORBIDDEN"),
         Failure::Missing => rejection(S::NOT_FOUND, "NOT_FOUND"),
+        Failure::Stale => rejection(S::CONFLICT, "REVIEW_CHANGED"),
         Failure::Paused => rejection(S::CONFLICT, "AGENTS_PAUSED"),
         Failure::Limit => rejection(S::TOO_MANY_REQUESTS, "GRANT_EXHAUSTED"),
         Failure::Database(sqlstate) => {
@@ -131,5 +132,26 @@ pub async fn draft(
     {
         Ok(id) => reply(S::CREATED, json!({"id":id})),
         Err(e) => fail(request, e),
+    }
+}
+
+pub async fn reviews(State(s): State<AppState>, ctx: Context) -> Response {
+    match service::reviews(&s.pool, &ctx).await {
+        Ok(rows) => reply(S::OK, rows),
+        Err(e) => fail(ctx.request_id, e),
+    }
+}
+
+pub async fn decide(
+    State(s): State<AppState>,
+    ctx: Context,
+    body: Result<Json<service::Decision>, JsonRejection>,
+) -> Response {
+    let Ok(Json(input)) = body else {
+        return fail(ctx.request_id, Failure::Invalid);
+    };
+    match service::decide(&s.pool, &ctx, input).await {
+        Ok(row) => reply(S::OK, row),
+        Err(e) => fail(ctx.request_id, e),
     }
 }

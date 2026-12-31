@@ -50,10 +50,12 @@ ROUTES = {
     "PATCH /v1/products/{id}": "catalog.edit catalog.price",
     "POST /v1/orders": "orders.draft",
     "GET /v1/invitations": "staff.invite.employee",
-    "POST /v1/invitations": "staff.invite.employee staff.invite.admin",
+    "POST /v1/invitations": "staff.invite.employee staff.invite.admin staff.invite.catalog_only",
     "GET /v1/memberships": "staff.list",
     "PATCH /v1/memberships/{id}": "staff.change",
-    "DELETE /v1/memberships/{id}": "staff.remove.employee staff.remove.admin",
+    "DELETE /v1/memberships/{id}": "staff.remove.employee staff.remove.admin staff.remove.catalog_only",
+    "GET /v1/agent-reviews": "agents.manage",
+    "POST /v1/agent-reviews": "agents.manage",
     "GET /v1/agent-grants": "agents.manage",
     "POST /v1/agent-grants": "agents.manage",
     "DELETE /v1/agent-grants/{id}": "agents.manage",
@@ -69,10 +71,11 @@ AGENT = "description.draft"
 COMMON = {"catalog.edit", "orders.fulfill"}
 MANAGERS = COMMON | {"orders.draft", "staff.invite.employee", "staff.list", "staff.remove.employee"}
 ROLES = {
+    "catalog_only": {"catalog.edit"},
     "employee": COMMON,
     "admin": MANAGERS,
     "owner": MANAGERS | {"inventory.adjust", "catalog.price", "staff.invite.admin", "staff.change",
-                         "staff.remove.admin", "agents.manage", "ownership.manage", "storefront.provision", "storefront.restore", "domains.manage", "payments.settings"},
+                         "staff.remove.admin", "staff.invite.catalog_only", "staff.remove.catalog_only", "agents.manage", "ownership.manage", "storefront.provision", "storefront.restore", "domains.manage", "payments.settings"},
 }
 
 

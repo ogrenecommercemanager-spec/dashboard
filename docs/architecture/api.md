@@ -19,6 +19,8 @@ Start with [openapi.json](../../packages/contracts/openapi.json). Search its uni
 | POST /v1/products | createProduct | catalog::create | NewProduct | 201 Product |
 | PATCH /v1/products/{id} | updateProduct | catalog::update | UUID and ProductChanges | 200 Product |
 | POST /v1/orders | createOrder | orders::create | Idempotency-Key and NewOrder | 201 DraftOrder, including replay |
+| GET /v1/agent-reviews | listAgentReviews | agents::reviews | Active owner | 200 AgentReview array |
+| POST /v1/agent-reviews | decideAgentReview | agents::decide | ReviewDecision | 200 AgentReview, including identical replay |
 
 These routes currently use synthetic owners in local mode. The generated `listProductsPage` helper retrieves one page. `listProducts` retrieves all pages. The two /v1/dev business fixtures and /healthz and /readyz probes are operational helpers outside the merchant client contract. The shop uses packages/contracts/storefront.generated.ts for public GET /v1/storefront/product with store and sku. Private storefront provisioning, domain management and recovery use owner authorization and tenant-scoped database access. Never ship a merchant fixture token in a storefront.
 

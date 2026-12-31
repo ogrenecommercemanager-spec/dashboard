@@ -76,3 +76,38 @@ async fn upgrade_preserves_successor_and_revoked_founder(pool: PgPool) {
     );
     tx.commit().await.unwrap();
 }
+
+#[sqlx::test(migrations = false)]
+async fn existing_product_gets_version_and_legacy_writes_rotate_it(pool: PgPool) {
+    let mut tx = pool.begin().await.unwrap();
+    for migration in sqlx::migrate!("./migrations").iter() {
+        if migration.version == 202612310001 {
+            sqlx::raw_sql(
+                "WITH shop AS (
+                INSERT INTO businesses(id,name) VALUES(gen_random_uuid(),'Legacy') RETURNING id
+            ) INSERT INTO products(id,business_id,name,slug,unit_price_minor,currency)
+              SELECT gen_random_uuid(),id,'Candle','candle',1295,'USD' FROM shop",
+            )
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        }
+        sqlx::raw_sql(&migration.sql)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+    }
+    let (version, price): (uuid::Uuid, i32) =
+        sqlx::query_as("SELECT version,unit_price_minor FROM products WHERE slug='candle'")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    assert_eq!(price, 1295);
+    let next: uuid::Uuid = sqlx::query_scalar(
+        "UPDATE products SET name='Legacy edit' WHERE slug='candle' RETURNING version",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_ne!(version, next);
+}

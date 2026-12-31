@@ -68,11 +68,16 @@ async fn catalog_isolation(admin: PgPool) {
             )
         }
     };
+    let version: uuid::Uuid =
+        sqlx::query_scalar("SELECT version FROM products WHERE slug='cedar-candle'")
+            .fetch_one(&admin)
+            .await
+            .unwrap();
     assert_eq!(
         get("fixture-a", A, true).await,
         (
             200,
-            json!([{"name":"Cedar Candle","unit_price_minor":1800,"currency":"USD","slug":"cedar-candle","id":"40000000-0000-4000-8000-000000000001"}])
+            json!([{"version":version,"name":"Cedar Candle","unit_price_minor":1800,"currency":"USD","slug":"cedar-candle","id":"40000000-0000-4000-8000-000000000001"}])
         )
     );
     let count = "SELECT count(*) FROM products";
@@ -231,6 +236,7 @@ async fn check_writes(pool: &PgPool, admin: &PgPool) {
     );
     for bad in [
         json!({}),
+        json!({"expected_version":null,"name":"Invalid"}),
         json!({"slug":null}),
         json!({"name":null}),
         json!({"id":A}),
@@ -246,9 +252,20 @@ async fn check_writes(pool: &PgPool, admin: &PgPool) {
     let (status, updated, second) =
         write(pool, "fixture-a", A, &item, json!({"name":"Wild Sage"})).await;
     assert_eq!(status, 200);
+    assert_ne!(created["version"], updated["version"]);
+    let (status, stale, _) = write(
+        pool,
+        "fixture-a",
+        A,
+        &item,
+        json!({"expected_version":created["version"],"name":"Stale"}),
+    )
+    .await;
+    assert_eq!(status, 409);
+    assert_eq!(stale["code"], "PRODUCT_CONFLICT");
     assert_eq!(
         updated,
-        json!({"name":"Wild Sage","slug":"sage","id":created["id"]})
+        json!({"version":updated["version"],"name":"Wild Sage","slug":"sage","id":created["id"]})
     );
     let events:Vec<(String,String)>=sqlx::query_as("SELECT action,request_id::text FROM audit_events WHERE product_id::text=$1 AND actor_id='20000000-0000-4000-8000-000000000001' ORDER BY action")
  .bind(created["id"].as_str().unwrap()).fetch_all(admin).await.unwrap();
@@ -294,4 +311,56 @@ async fn check_writes(pool: &PgPool, admin: &PgPool) {
         .await
         .unwrap();
     assert_eq!(names, ["Cedar Candle", "Sage", "Wild Sage"]);
+}
+
+#[sqlx::test]
+async fn concurrent_product_edits_have_one_winner(admin: PgPool) {
+    sqlx::raw_sql(include_str!("../local/runtime.sql"))
+        .execute(&admin)
+        .await
+        .unwrap();
+    sqlx::raw_sql(include_str!("../local/fixtures.sql"))
+        .execute(&admin)
+        .await
+        .unwrap();
+    let options = admin
+        .connect_options()
+        .as_ref()
+        .clone()
+        .username("platform_runtime")
+        .password("local_runtime_only");
+    let pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect_with(options)
+        .await
+        .unwrap();
+    let (id, version): (uuid::Uuid, uuid::Uuid) =
+        sqlx::query_as("SELECT id,version FROM products WHERE slug='cedar-candle'")
+            .fetch_one(&admin)
+            .await
+            .unwrap();
+    let path = format!("/v1/products/{id}");
+    let edit = |price: i32| {
+        write(
+            &pool,
+            "fixture-a",
+            A,
+            &path,
+            json!({"expected_version":version,"unit_price_minor":price}),
+        )
+    };
+    let (first, second) = tokio::join!(edit(1450), edit(1500));
+    let mut results = [first, second];
+    results.sort_by_key(|result| result.0);
+    assert_eq!(results[0].0, 200);
+    assert_eq!(results[1].0, 409);
+    assert_eq!(results[1].1["code"], "PRODUCT_CONFLICT");
+    let updates: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_events WHERE product_id=$1 AND action='product.updated'",
+    )
+    .bind(id)
+    .fetch_one(&admin)
+    .await
+    .unwrap();
+    assert_eq!(updates, 1);
 }

@@ -109,7 +109,7 @@ pub async fn members(
     sqlx::query_as(
         "SELECT m.id,i.email,m.role,m.status FROM memberships m
  JOIN invitations i ON i.accepted_by=m.user_id AND i.business_id=m.business_id
- WHERE m.business_id=$1 AND m.status='active' AND m.role IN ('admin','employee')
+ WHERE m.business_id=$1 AND m.status='active' AND m.role IN ('admin','employee','catalog_only')
  AND ($2::uuid IS NULL OR m.id=$2) ORDER BY i.email,m.id",
     )
     .bind(business)
@@ -128,7 +128,7 @@ pub async fn change(
 ) -> sqlx::Result<()> {
     sqlx::query(
         "UPDATE memberships SET role=$3,status=$4 WHERE business_id=$1 AND id=$2
- AND user_id<>$5 AND status='active' AND role IN ('admin','employee') RETURNING id",
+ AND user_id<>$5 AND status='active' AND role IN ('admin','employee','catalog_only') RETURNING id",
     )
     .bind(business)
     .bind(member.id)

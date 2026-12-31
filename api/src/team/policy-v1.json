@@ -6,6 +6,8 @@
     "orders.draft",
     "staff.invite.employee",
     "staff.invite.admin",
+    "staff.invite.catalog_only",
+    "staff.remove.catalog_only",
     "payments.settings",
     "staff.list",
     "staff.change",
@@ -26,6 +28,7 @@
     "staff.remove.employee",
     "orders.fulfill"
   ],
+  "catalog_only": ["catalog.edit"],
   "employee": [
     "catalog.edit",
     "orders.fulfill"

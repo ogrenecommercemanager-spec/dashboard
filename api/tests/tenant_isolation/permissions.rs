@@ -23,6 +23,7 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
     let expected = [
         "agent_controls",
         "agent_events",
+        "agent_reviews",
         "audit_events",
         "billing_exemptions",
         "billing_failures",
@@ -228,6 +229,18 @@ async fn runtime_access_matches_reviewed_tables_and_columns(admin: PgPool) {
                     "event_id" | "provider_account_id" | "request_id" | "result"
                 ),
                 "agent_controls" => true,
+                "agent_reviews" => matches!(
+                    column,
+                    "business_id"
+                        | "revision"
+                        | "grant_id"
+                        | "product_id"
+                        | "product_version"
+                        | "reviewer"
+                        | "request_id"
+                        | "decision"
+                        | "previous_copy"
+                ),
                 "agent_events" => matches!(
                     column,
                     "id" | "business_id"

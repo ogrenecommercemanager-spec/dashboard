@@ -46,6 +46,12 @@ pub struct Changes {
     pub slug: Option<String>,
     #[serde(default, deserialize_with = "price")]
     pub unit_price_minor: Option<i32>,
+    #[serde(default, deserialize_with = "version")]
+    pub expected_version: Option<Uuid>,
+}
+
+fn version<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Uuid>, D::Error> {
+    <Uuid as serde::Deserialize>::deserialize(d).map(Some)
 }
 
 fn price<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<i32>, D::Error> {
@@ -62,6 +68,7 @@ pub enum Failure {
     Missing,
     Duplicate,
     Conflict,
+    ProductConflict,
     Database,
 }
 impl From<sqlx::Error> for Failure {
@@ -106,6 +113,15 @@ pub async fn save(
         && !crate::tenancy::allowed(&mut tx, subject, business, "catalog.price").await?
     {
         return Err(Failure::Forbidden);
+    }
+    if let Some(expected) = input.expected_version {
+        let product_id = id.ok_or(Failure::Invalid)?;
+        let current = repository::lock_version(&mut tx, business, product_id)
+            .await?
+            .ok_or(Failure::Missing)?;
+        if expected != current {
+            return Err(Failure::ProductConflict);
+        }
     }
     let product = repository::save(&mut tx, business, id, &input)
         .await
@@ -224,6 +240,7 @@ pub(crate) async fn publish_first(
         name: Some(name.into()),
         slug: Some(format!("first-{draft}")),
         unit_price_minor: Some(price),
+        expected_version: None,
     };
     let product = repository::save(db, ctx.business, None, &input)
         .await?

@@ -67,3 +67,7 @@ In Store A choose Cedar Candle and a quantity under Draft order. The fixture use
 ## Migration compatibility and PRD 02 status
 
 Run `python3 scripts/check_migration.py` from a checkout containing both revisions. It builds the previous and current API images and uses a disposable PostgreSQL container. See [rollout evidence](docs/tb-02-5.md) and [remaining PRD 02 work](docs/prd-02-review.md).
+
+## Merchant interfaces
+
+See the [PRD 08 closeout](docs/prd-08-closeout.md), [review instructions](docs/prd-08-handoff.md) and [PRD 09 handoff](docs/prd-09-handoff.md).

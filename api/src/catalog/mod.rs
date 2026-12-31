@@ -22,6 +22,7 @@ fn failure(id: Uuid, error: Failure) -> Response {
         Failure::Forbidden => (StatusCode::FORBIDDEN, "FORBIDDEN"),
         Failure::Missing => (StatusCode::NOT_FOUND, "NOT_FOUND"),
         Failure::Duplicate => (StatusCode::CONFLICT, "DUPLICATE_SLUG"),
+        Failure::ProductConflict => (StatusCode::CONFLICT, "PRODUCT_CONFLICT"),
         Failure::Conflict => (StatusCode::CONFLICT, "INVENTORY_CONFLICT"),
         Failure::Database => {
             tracing::error!(request_id=%id,"catalog operation failed");
