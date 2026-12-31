@@ -111,7 +111,7 @@ pub(crate) async fn allowed(
 }
 #[test]
 fn limited_staff_permissions() {
-    for role in ["admin", "employee"] {
+    for role in ["admin", "employee", "catalog_only"] {
         assert!(permits(role, "catalog.edit"));
         for action in [
             "catalog.price",
@@ -124,6 +124,16 @@ fn limited_staff_permissions() {
         ] {
             assert!(!permits(role, action));
         }
+    }
+    assert!(permits("employee", "orders.fulfill"));
+    for action in [
+        "orders.fulfill",
+        "orders.draft",
+        "staff.list",
+        "staff.change",
+        "agents.manage",
+    ] {
+        assert!(!permits("catalog_only", action));
     }
     assert!(!permits("employee", "orders.draft"));
     assert!(!permits("employee", "staff.invite.employee"));

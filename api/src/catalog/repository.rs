@@ -4,6 +4,7 @@ use uuid::Uuid;
 #[derive(sqlx::FromRow, serde::Serialize)]
 pub struct Product {
     pub(super) id: Uuid,
+    version: Uuid,
     name: String,
     slug: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -19,7 +20,7 @@ pub async fn products(
     limit: i64,
 ) -> Result<Vec<Product>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT id,name,slug,unit_price_minor,currency FROM products WHERE business_id=$1
+        "SELECT id,name,slug,unit_price_minor,currency,version FROM products WHERE business_id=$1
         AND ($2::uuid IS NULL OR id>$2) ORDER BY id LIMIT $3",
     )
     .bind(business)
@@ -27,6 +28,18 @@ pub async fn products(
     .bind(limit)
     .fetch_all(db)
     .await
+}
+
+pub async fn lock_version(
+    db: &mut PgConnection,
+    business: Uuid,
+    id: Uuid,
+) -> sqlx::Result<Option<Uuid>> {
+    sqlx::query_scalar("SELECT version FROM products WHERE business_id=$1 AND id=$2 FOR UPDATE")
+        .bind(business)
+        .bind(id)
+        .fetch_optional(db)
+        .await
 }
 
 pub async fn save(
@@ -38,9 +51,9 @@ pub async fn save(
     let query = if id.is_some() {
         "UPDATE products SET name=coalesce($3,name),slug=coalesce($4,slug),
     unit_price_minor=coalesce($5,unit_price_minor),currency=CASE WHEN $5 IS NULL THEN currency ELSE 'USD' END
-  WHERE business_id=$1 AND id=$2 AND ($5 IS NULL OR currency IS NULL OR currency='USD') RETURNING id,name,slug,unit_price_minor,currency"
+  WHERE business_id=$1 AND id=$2 AND ($5 IS NULL OR currency IS NULL OR currency='USD') RETURNING id,name,slug,unit_price_minor,currency,version"
     } else {
-        "INSERT INTO products(business_id,id,name,slug,unit_price_minor,currency) VALUES ($1,$2,$3,$4,$5,CASE WHEN $5 IS NOT NULL THEN 'USD' END) RETURNING id,name,slug,unit_price_minor,currency"
+        "INSERT INTO products(business_id,id,name,slug,unit_price_minor,currency) VALUES ($1,$2,$3,$4,$5,CASE WHEN $5 IS NOT NULL THEN 'USD' END) RETURNING id,name,slug,unit_price_minor,currency,version"
     };
     sqlx::query_as(query)
         .bind(business)

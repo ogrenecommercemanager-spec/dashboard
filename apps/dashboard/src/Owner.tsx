@@ -8,7 +8,7 @@ import { initializeApp } from 'firebase/app';
 import { initializeAuth, inMemoryPersistence, connectAuthEmulator, onIdTokenChanged,
   createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
 import { staffPolicyV1, getMe, listBusinesses, createBusiness, type Business } from './catalog.generated';
-import {Team, Join} from './Team';
+import {Team, Join, staffLabel} from './Team';
 import { Catalog } from './Catalog';
 import {OfferPreview} from './OfferPreview';
 import {Payments} from './Payments';
@@ -141,7 +141,7 @@ function Workspace({ session }: {session: {user: User}}) {
         {account.stores.length > 1 && <label>Business<select value={active.id} onChange={e => setSelectedId(e.target.value)}>
           {account.stores.map(store => <option key={store.id} value={store.id}>{store.name}</option>)}
         </select></label>}
-        <p>{user.email} · {active.role}</p>
+        <p>{user.email} · {staffLabel(active.role)}</p>
         <button onClick={()=>refreshAccess()}>Refresh access</button>
         {staffPolicyV1[active.role]?.includes('payments.settings') &&
           <>

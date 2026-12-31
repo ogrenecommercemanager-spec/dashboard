@@ -195,6 +195,7 @@ def route_matrix(port, accounts, product, issued, worker, manager, member):
         "completeOnboardingStep": dict(version=1, timezone="UTC", reference=""),
         "restoreStorefront": dict(current_id=str(uuid4()), restore_id=str(uuid4())),
         "manageDomain": dict(hostname="cedar.test", action="inspect"),
+        "savePushPreferences": dict(device=str(uuid4()), orders=False, fulfillment=False, management=False),
         "recordFulfillment": dict(status="shipped",tracking="DEMO-1042",quantity=1),
         "adjustInventory": {"version": str(uuid4()), "available": 1, "delta": 1},
         "scheduleMonthly": dict(revision=0, trial_revision=0),
@@ -211,6 +212,8 @@ def route_matrix(port, accounts, product, issued, worker, manager, member):
         "inviteStaff": dict(email=uuid4().hex+"@example.invalid", role="employee"),
         "acceptInvitation": dict(code=str(uuid4())),
         "changeRole": dict(role="admin"),
+        "decideAgentReview": dict(product_id=item, product_version=str(uuid4()), revision=str(uuid4()),
+                                  policy="description-preview-v1", decision="approved"),
         "grantAgent": dict(product_id=item),
         "setAgentMode": dict(mode="paused"),
         "saveAgentDraft": dict(product_id=item, description="Sample"),
@@ -295,8 +298,20 @@ def agent_checks(port, accounts, product, worker, manager, member):
     check(port, "POST", grants, 409, target, **scope)
     check(port, "POST", drafts, 403, body, **agent)
     check(port, "POST", mode, 200, dict(mode="enabled"), **scope)
-    for status in (201, 201, 201, 429):
+    reviews = "/v1/agent-reviews"
+    check(port, "GET", reviews, 400, firebase=owner, business=None)
+    check(port, "POST", reviews, 400, {}, **scope)
+    check(port, "POST", drafts, 201, body, **agent)
+    candidate = next(r for r in check(port,"GET",reviews,200,**scope)[0] if r["grant_id"] == issued["id"])
+    decision = {k:candidate[k] for k in ("revision","product_id","product_version","policy")}
+    decision["decision"] = "approved"
+    check(port,"POST",reviews,404,decision,**second)
+    check(port,"POST",reviews,409,dict(decision,revision=str(uuid4())),**scope)
+    assert check(port,"POST",reviews,200,decision,**scope)[0]["status"] == "simulated"
+    for status in (201, 201, 429):
         check(port, "POST", drafts, status, body, **agent)
+    latest = next(r for r in check(port,"GET",reviews,200,**scope)[0] if r["grant_id"] == issued["id"])
+    check(port,"POST",reviews,429,dict(decision,revision=latest["revision"]),**scope)
     state = check(port, "GET", grants, 200, **scope)[0]
     assert issued["token"] not in json.dumps(state)
     assert sum(e.get("description")==body["description"] for e in state["activity"]) == 3
@@ -519,7 +534,7 @@ def owners(port):
     assert order["items"][0]["unit_price_minor"] == 1299
     team(port, accounts, saved)
     ownership(port)
-    expected = {(p, m, status) for p in OWNER + TEAM + MEMBERS + AGENT + ("/v1/ownership",) for m, op in SPEC["paths"][p].items()
+    expected = {(p, m, status) for p in OWNER + TEAM + MEMBERS + AGENT + ("/v1/agent-reviews", "/v1/ownership",) for m, op in SPEC["paths"][p].items()
                 for status in op["responses"] if not status.startswith("5")}
     assert expected <= covered, expected - covered
     print(f"Verified {len(seen)} owner-mode responses including foreign reads and writes")
@@ -611,7 +626,7 @@ def run(port):
     assert len(disabled) == len(owner_only)
     for path, method in sorted(disabled):
         check(port, method.upper(), path.replace("{step}", "profile"), 404, absent=True)
-    expected = {(path, method, status) for path, ops in SPEC["paths"].items() if path not in ("/v1/orders/{id}/fulfillment", "/v1/cart", "/v1/cart/drafts", "/v1/storefront/product", "/v1/products/{id}/inventory") and path not in OWNER + TEAM + MEMBERS + AGENT + ("/v1/ownership", "/v1/pricing", "/v1/checkout", "/v1/refunds", "/v1/statements", "/v1/merchant-transfers", "/v1/checkout/webhooks", "/v1/billing/webhooks", "/v1/billing/setup", "/v1/billing/monthly", "/v1/trial/extensions", "/v1/stripe/status", "/v1/stripe/onboarding-link", "/v1/payments/webhooks")
+    expected = {(path, method, status) for path, ops in SPEC["paths"].items() if path not in ("/v1/orders/{id}/fulfillment", "/v1/cart", "/v1/cart/drafts", "/v1/storefront/product", "/v1/products/{id}/inventory") and path not in OWNER + TEAM + MEMBERS + AGENT + ("/v1/agent-reviews", "/v1/ownership", "/v1/pricing", "/v1/checkout", "/v1/refunds", "/v1/statements", "/v1/merchant-transfers", "/v1/checkout/webhooks", "/v1/billing/webhooks", "/v1/billing/setup", "/v1/billing/monthly", "/v1/trial/extensions", "/v1/stripe/status", "/v1/stripe/onboarding-link", "/v1/payments/webhooks")
                 for method, op in ops.items() if (path, method) not in providers and (path, method) not in disabled
                 for status in op["responses"] if status != "500"}
     assert expected <= covered, expected - covered

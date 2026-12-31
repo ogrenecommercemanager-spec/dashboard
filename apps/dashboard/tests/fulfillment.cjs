@@ -60,6 +60,37 @@ async function run(){
     }
     await wait('Picked up')
     await page.screenshot({path:'target/fulfillment-collected.png'})
+    if (process.env.OEM_IOS_DEVICE) {
+      const order = orders[9]
+      const url = base+'/v1/orders/'+order+'/fulfillment'
+      const mobile = action => execFileSync('xcrun',['simctl','spawn',process.env.OEM_IOS_DEVICE,
+        path.resolve('target/fulfillment-parity'),base,order,action,
+        process.env.OEM_LOSE_SHIPMENT ? 'lost' : 'normal'],{stdio:'inherit',timeout:45000})
+      const post = async (tracking, token, scope, expected) => {
+        const response = await page.request.post(url,{
+          headers:{Authorization:'Bearer '+token,'X-Business-Id':scope},
+          data:{status:'shipped',quantity:2,tracking}
+        })
+        assert.equal(response.status(),expected)
+        console.log('Shipment check',expected,response.headers()['x-request-id'])
+        if (expected===200) assert.equal((await response.json()).tracking,'MOBILE-083')
+      }
+      await post('DENIED','fixture-b',business,403)
+      await post('DENIED','fixture-b','10000000-0000-4000-8000-000000000002',404)
+      await load(order)
+      await wait('Paid · Awaiting fulfillment')
+      await page.screenshot({path:'target/mobile-before.png'})
+      mobile('ship')
+      await click('Load order')
+      await wait('Shipped')
+      await wait('MOBILE-083')
+      assert.equal(await page.getByRole('button',{name:'Mark shipped'}).count(),0)
+      await page.screenshot({path:'target/mobile-after.png'})
+      mobile('relaunch')
+      await post('MOBILE-083','fixture-a',business,200)
+      await post('DIFFERENT','fixture-a',business,409)
+      console.log('Dashboard refreshed the iOS shipment and verified replay behavior')
+    }
     console.log('Browser verified blocked shipment, tracking, pickup readiness and collection')
   } finally {await browser.close()}
 }

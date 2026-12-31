@@ -14,6 +14,10 @@ import {
   type Invitation,
 } from './catalog.generated';
 
+export function staffLabel(role: string) {
+  return role === 'catalog_only' ? 'Catalog only' : role;
+}
+
 function message(err: unknown, text: string) {
   const id = (err as { request_id?: string })?.request_id;
   return id ? text + ' Request ID ' + id : text;
@@ -73,7 +77,7 @@ export function Team({
       setMembers((old) =>
         old.map((m) => (m.id === saved.id ? saved : m)).filter((m) => m.status === 'active'),
       );
-      setNotice(next ? 'Role changed to ' + saved.role + '.' : 'Access removed.');
+      setNotice(next ? 'Role changed to ' + staffLabel(saved.role) + '.' : 'Access removed.');
       setRefresh((v) => v + 1);
     } catch (e) {
       if ((e as { code?: string })?.code === 'FORBIDDEN') return onDenied(e);
@@ -133,13 +137,13 @@ export function Team({
         <div key={member.id} className="invite-row">
           <div>
             <strong>{member.email}</strong>
-            <div>{member.role === 'admin' ? 'Admin' : 'Employee'}</div>
+            <div>{member.role === 'admin' ? 'Admin' : member.role === 'employee' ? 'Employee' : staffLabel(member.role)}</div>
           </div>
           {confirm?.member.id === member.id ? (
             <div>
               <p>
                 {confirm.role
-                  ? 'Change the role for ' + member.email + ' to ' + confirm.role + '?'
+                  ? 'Change the role for ' + member.email + ' to ' + staffLabel(confirm.role) + '?'
                   : 'Remove access for ' + member.email + '? Their next request will be denied.'}
               </p>
               {member.role === 'admin' && <p>Pending invitations they issued will be cancelled.</p>}
@@ -152,16 +156,14 @@ export function Team({
             </div>
           ) : (
             <div>
-              {permissions.includes('staff.change') && (
-                <button
-                  disabled={busy}
-                  onClick={() =>
-                    setConfirm({ member, role: member.role === 'admin' ? 'employee' : 'admin' })
-                  }
-                >
-                  {member.role === 'admin' ? 'Make Employee' : 'Make Admin'}
-                </button>
-              )}
+              {permissions.includes('staff.change') &&
+                [['catalog_only', 'Catalog only'], ['employee', 'Employee'], ['admin', 'Admin']]
+                  .filter(([next]) => next !== member.role)
+                  .map(([next, label]) => (
+                    <button key={next} disabled={busy} onClick={() => setConfirm({member, role: next})}>
+                      Make {label}
+                    </button>
+                  ))}
               {permissions.includes('staff.remove.' + member.role) && (
                 <button className="remove" disabled={busy} onClick={() => setConfirm({ member })}>
                   Remove access
@@ -193,7 +195,10 @@ export function Team({
         <label>
           Staff role
           <select name="role">
-            <option value="employee">Employee · Edit catalog content</option>
+            <option value="employee">Employee · Edit catalog content and fulfill orders</option>
+            {permissions.includes('staff.invite.catalog_only') && (
+              <option value="catalog_only">Catalog only · Edit product details without pricing</option>
+            )}
             {staffPolicyV1[role]?.includes('staff.invite.admin') && (
               <option value="admin">Admin · Also draft orders and invite employees</option>
             )}
@@ -240,7 +245,7 @@ export function Team({
         <div key={r.id} className="invite-row">
           <span>{r.email}</span>
           <small>
-            {r.role} · {r.status}
+            {staffLabel(r.role)} · {r.status}
           </small>
         </div>
       ))}

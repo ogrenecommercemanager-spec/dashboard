@@ -4,9 +4,18 @@ cd "$(dirname "$0")"
 device=${1:?Pass an iPhone simulator UDID}
 id=local.oem.catalog
 flags=()
-if [[ ${2:-} == onboarding ]]; then
+if [[ ${2:-} == review ]]; then
+  id+=.review
+  flags=(-D REVIEW_TEST ReviewTest.swift)
+elif [[ ${2:-} == staff ]]; then
+  id+=.staff
+  flags=(-D STAFF_TEST StaffTest.swift)
+elif [[ ${2:-} == onboarding ]]; then
   id+=.onboarding
   flags=(-D ONBOARDING_TEST OnboardingParity.swift)
+elif [[ ${2:-} == read ]]; then
+  id+=.read
+  flags=(-D READ_TEST ReadTest.swift)
 elif [[ ${2:-} == parity ]]; then
   id+=.parity
   flags=(-D PARITY Parity.swift)
@@ -33,7 +42,13 @@ xcrun --sdk iphonesimulator swiftc -target "$(uname -m)-apple-ios17.0-simulator"
 codesign -s - "$app"
 xcrun simctl bootstatus "$device" -b
 xcrun simctl install "$device" "$app"
-if [[ $id == *.onboarding ]]; then
+if [[ $id == *.review ]]; then
+  echo "Installed isolated review test bundle"
+elif [[ $id == *.staff ]]; then
+  echo "Installed isolated staff test bundle"
+elif [[ $id == *.read ]]; then
+  echo "Installed isolated catalog read test bundle"
+elif [[ $id == *.onboarding ]]; then
   echo "Installed isolated onboarding test bundle"
 elif [[ $id == *.parity ]]; then
   python3 parity.py "$device" "$id"

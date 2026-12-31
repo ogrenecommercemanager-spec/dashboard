@@ -27,7 +27,7 @@ pub async fn list(db: &mut PgConnection, actor: Uuid) -> sqlx::Result<Vec<Busine
     sqlx::query_as(
         "SELECT b.id,b.name,m.role FROM businesses b
         JOIN memberships m ON b.id=m.business_id
-        WHERE m.user_id=$1 AND m.role IN ('owner','employee','admin') AND m.status='active' AND NOT b.local_demo
+        WHERE m.user_id=$1 AND m.role IN ('owner','employee','admin','catalog_only') AND m.status='active' AND NOT b.local_demo
         ORDER BY b.created_at,b.id",
     )
     .bind(actor)

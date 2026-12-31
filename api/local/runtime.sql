@@ -156,3 +156,5 @@ GRANT SELECT,INSERT(business_id,repo_id,correlation_id),UPDATE(correlation_id,at
 GRANT UPDATE(legal_confirmed,contact,tax_confirmed,shipping_minor,launched_at)
  ON onboarding_sessions TO platform_runtime;
 GRANT SELECT,INSERT(business_id,order_id,payment_id,amount_minor) ON onboarding_rehearsals TO platform_runtime;
+GRANT SELECT, INSERT(business_id,revision,grant_id,product_id,product_version,reviewer,request_id,decision,previous_copy)
+ ON agent_reviews TO platform_runtime;

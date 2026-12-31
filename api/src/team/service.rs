@@ -64,6 +64,7 @@ pub async fn list(pool: &PgPool, ctx: &Context) -> Result<Vec<Invitation>, Failu
 }
 pub async fn invite(pool: &PgPool, ctx: &Context, input: Input) -> Result<Uuid, Failure> {
     let action = match input.role.as_str() {
+        "catalog_only" => "staff.invite.catalog_only",
         "employee" => "staff.invite.employee",
         "admin" => "staff.invite.admin",
         _ => return Err(Failure::Invalid),
@@ -151,7 +152,10 @@ pub async fn change(
     id: Uuid,
     role: Option<String>,
 ) -> Result<Member, Failure> {
-    if !matches!(role.as_deref(), None | Some("admin" | "employee")) {
+    if !matches!(
+        role.as_deref(),
+        None | Some("admin" | "employee" | "catalog_only")
+    ) {
         return Err(Failure::Invalid);
     }
     let mut tx = authorized(
@@ -174,16 +178,21 @@ pub async fn change(
         if new_role == target.role {
             return Ok(target);
         }
+        let promotion = new_role == "admin" || target.role == "catalog_only";
         target.role = new_role;
-        if target.role == "admin" {
+        if promotion {
             "staff.promoted"
         } else {
             "staff.demoted"
         }
     } else {
-        if target.role == "admin"
-            && !tenancy::allowed(&mut tx, &ctx.subject, ctx.business, "staff.remove.admin").await?
-        {
+        let capability = match target.role.as_str() {
+            "admin" => "staff.remove.admin",
+            "catalog_only" => "staff.remove.catalog_only",
+            "employee" => "staff.remove.employee",
+            _ => return Err(Failure::Denied),
+        };
+        if !tenancy::allowed(&mut tx, &ctx.subject, ctx.business, capability).await? {
             return Err(Failure::Denied);
         }
         target.status = "revoked".into();
@@ -618,5 +627,136 @@ mod tests {
             business
         );
         pool.close().await;
+    }
+    #[sqlx::test(migrations = "./migrations")]
+    async fn catalog_only_membership(admin: PgPool) {
+        sqlx::raw_sql(include_str!("../../local/runtime.sql"))
+            .execute(&admin)
+            .await
+            .unwrap();
+        let options = admin
+            .connect_options()
+            .as_ref()
+            .clone()
+            .username("platform_runtime")
+            .password("local_runtime_only");
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .connect_with(options)
+            .await
+            .unwrap();
+        let owner = identity("creator");
+        let business = create(&pool, &owner, Uuid::new_v4(), "Studio")
+            .await
+            .unwrap()
+            .id;
+        let other = create(&pool, &owner, Uuid::new_v4(), "Other")
+            .await
+            .unwrap()
+            .id;
+        let owner_ctx = || Context {
+            subject: identity("creator"),
+            business,
+            request_id: Uuid::new_v4(),
+        };
+        let staff = identity("editor");
+        let invitation = || Input {
+            role: "catalog_only".into(),
+            ..employee("editor")
+        };
+        let code = invite(&pool, &owner_ctx(), invitation()).await.unwrap();
+        accept(&pool, &staff, code).await.unwrap();
+        let id = members(&pool, &owner_ctx()).await.unwrap()[0].id;
+        let manager = Context {
+            subject: identity("manager"),
+            business,
+            request_id: Uuid::new_v4(),
+        };
+        let code = invite(
+            &pool,
+            &owner_ctx(),
+            Input {
+                role: "admin".into(),
+                ..employee("manager")
+            },
+        )
+        .await
+        .unwrap();
+        accept(&pool, &manager.subject, code).await.unwrap();
+        assert!(matches!(
+            invite(&pool, &manager, invitation()).await,
+            Err(Failure::Denied)
+        ));
+        assert!(matches!(
+            change(&pool, &manager, id, None).await,
+            Err(Failure::Denied)
+        ));
+        for role in ["employee", "catalog_only"] {
+            let saved = change(&pool, &owner_ctx(), id, Some(role.into()))
+                .await
+                .unwrap();
+            assert_eq!(saved.role, role);
+            let mut tx = pool.begin().await.unwrap();
+            tenancy::set_context(&mut tx, &staff, business)
+                .await
+                .unwrap();
+            assert_eq!(
+                tenancy::allowed(&mut tx, &staff, business, "orders.fulfill")
+                    .await
+                    .unwrap(),
+                role == "employee"
+            );
+            assert_eq!(
+                sqlx::query_scalar::<_, bool>("SELECT fulfillment_member($1)")
+                    .bind(business)
+                    .fetch_one(&mut *tx)
+                    .await
+                    .unwrap(),
+                role == "employee"
+            );
+            tx.rollback().await.unwrap();
+        }
+        sqlx::query("INSERT INTO products(id,business_id,name,slug,unit_price_minor,currency)
+            SELECT gen_random_uuid(),id,'Sample','sample',1295,'USD' FROM businesses WHERE id IN ($1,$2)")
+            .bind(business).bind(other).execute(&admin).await.unwrap();
+        let mut tx = pool.begin().await.unwrap();
+        tenancy::set_context(&mut tx, &staff, business)
+            .await
+            .unwrap();
+        let visible: Vec<Uuid> =
+            sqlx::query_scalar("UPDATE products SET name='Edited' RETURNING business_id")
+                .fetch_all(&mut *tx)
+                .await
+                .unwrap();
+        assert_eq!(visible, vec![business]);
+        let err = sqlx::query("UPDATE products SET unit_price_minor=1")
+            .execute(&mut *tx)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            err.as_database_error().unwrap().code().as_deref(),
+            Some("42501")
+        );
+        tx.rollback().await.unwrap();
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM products")
+                .fetch_one(&pool)
+                .await
+                .unwrap(),
+            0
+        );
+        change(&pool, &owner_ctx(), id, None).await.unwrap();
+        for scope in [business, other] {
+            let mut tx = pool.begin().await.unwrap();
+            tenancy::set_context(&mut tx, &staff, scope).await.unwrap();
+            assert_eq!(
+                sqlx::query_scalar::<_, i64>("SELECT count(*) FROM products")
+                    .fetch_one(&mut *tx)
+                    .await
+                    .unwrap(),
+                0
+            );
+            tx.rollback().await.unwrap();
+        }
     }
 }

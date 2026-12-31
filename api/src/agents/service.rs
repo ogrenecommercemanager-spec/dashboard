@@ -38,6 +38,7 @@ pub enum Failure {
     Denied,
     Missing,
     Paused,
+    Stale,
     Limit,
     Database(Option<String>),
 }
@@ -174,6 +175,104 @@ pub async fn draft(
     tx.commit().await?;
     Ok(id)
 }
+const POLICY: &str = "description-preview-v1";
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Decision {
+    pub product_id: Uuid,
+    pub product_version: Uuid,
+    pub revision: Uuid,
+    pub policy: String,
+    pub decision: String,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct Review {
+    pub revision: Uuid,
+    pub product_id: Uuid,
+    pub product_name: String,
+    pub product_version: Uuid,
+    pub grant_id: Uuid,
+    pub previous_copy: String,
+    pub proposed_copy: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reviewer: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<Uuid>,
+    #[serde(skip)]
+    pub decision: Option<String>,
+    #[serde(skip)]
+    pub available: bool,
+    #[serde(skip)]
+    pub spent: bool,
+    #[sqlx(skip)]
+    pub status: String,
+    #[sqlx(skip)]
+    pub policy: String,
+}
+
+impl Review {
+    fn present(mut self) -> Self {
+        self.policy = POLICY.into();
+        self.status = match self.decision.as_deref() {
+            Some("approved") => "simulated",
+            Some("rejected") => "rejected",
+            None if self.spent => "budget_exhausted",
+            None if self.available => "awaiting_approval",
+            _ => "blocked",
+        }
+        .into();
+        self
+    }
+}
+
+pub async fn reviews(pool: &PgPool, ctx: &Context) -> Result<Vec<Review>, Failure> {
+    let (mut tx, _) = owner(pool, ctx).await?;
+    let rows = repo::reviews(&mut tx, ctx.business, None).await?;
+    tx.commit().await?;
+    Ok(rows.into_iter().map(Review::present).collect())
+}
+
+pub async fn decide(pool: &PgPool, ctx: &Context, input: Decision) -> Result<Review, Failure> {
+    let (mut tx, source) = owner(pool, ctx).await?;
+    if !matches!(input.decision.as_str(), "approved" | "rejected") {
+        return Err(Failure::Invalid);
+    }
+    repo::lock_review_product(&mut tx, ctx.business, input.product_id).await?;
+    let mut review = repo::reviews(&mut tx, ctx.business, Some(input.product_id))
+        .await?
+        .pop()
+        .ok_or(Failure::Missing)?;
+    if input.revision != review.revision
+        || input.product_version != review.product_version
+        || input.policy != POLICY
+    {
+        return Err(Failure::Stale);
+    }
+    if let Some(existing) = &review.decision {
+        if *existing != input.decision || review.reviewer != Some(source.actor) {
+            return Err(Failure::Stale);
+        }
+    } else {
+        if input.decision == "approved" {
+            if !review.available {
+                return Err(Failure::Stale);
+            }
+            if review.spent {
+                return Err(Failure::Limit);
+            }
+        }
+        repo::record_review(&mut tx, ctx, source.actor, &review, &input.decision).await?;
+        review.decision = Some(input.decision);
+        review.request_id = Some(ctx.request_id);
+        review.reviewer = Some(source.actor);
+    }
+    tx.commit().await?;
+    crate::telemetry::target(review.revision);
+    Ok(review.present())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -293,5 +392,153 @@ mod tests {
                 .unwrap();
             assert!(matches!(attempt().await, Err(Failure::Denied)));
         }
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn approval_is_scoped_current_and_replay_safe(admin: PgPool) {
+        sqlx::raw_sql(include_str!("../../local/runtime.sql"))
+            .execute(&admin)
+            .await
+            .unwrap();
+        let options = admin
+            .connect_options()
+            .as_ref()
+            .clone()
+            .username("platform_runtime")
+            .password("local_runtime_only");
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(2)
+            .connect_with(options)
+            .await
+            .unwrap();
+        let business = create(&pool, &identity("creator"), Uuid::new_v4(), "Cedar")
+            .await
+            .unwrap()
+            .id;
+        let other = create(&pool, &identity("other"), Uuid::new_v4(), "Birch")
+            .await
+            .unwrap()
+            .id;
+        let owner = || Context {
+            business,
+            subject: identity("creator"),
+            request_id: Uuid::new_v4(),
+        };
+        let foreign = Context {
+            business: other,
+            subject: identity("other"),
+            request_id: Uuid::new_v4(),
+        };
+        let product = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO products(id,business_id,name,slug) VALUES($1,$2,'Candle','candle')",
+        )
+        .bind(product)
+        .bind(business)
+        .execute(&admin)
+        .await
+        .unwrap();
+        let decision = |r: &Review, value: &str| Decision {
+            revision: r.revision,
+            product_id: product,
+            product_version: r.product_version,
+            policy: r.policy.clone(),
+            decision: value.to_owned(),
+        };
+        let (id, token) = grant(&pool, &owner(), product).await.unwrap();
+        draft(&pool, business, Uuid::new_v4(), &token, product, "First")
+            .await
+            .unwrap();
+        let first = reviews(&pool, &owner()).await.unwrap().pop().unwrap();
+        mode(&pool, &owner(), "paused").await.unwrap();
+        assert!(matches!(
+            decide(&pool, &owner(), decision(&first, "approved")).await,
+            Err(Failure::Stale)
+        ));
+        mode(&pool, &owner(), "enabled").await.unwrap();
+        sqlx::query(
+            "UPDATE delegated_agent_grants SET expires_at=now()-interval '1 second' WHERE id=$1",
+        )
+        .bind(id)
+        .execute(&admin)
+        .await
+        .unwrap();
+        assert!(matches!(
+            decide(&pool, &owner(), decision(&first, "approved")).await,
+            Err(Failure::Stale)
+        ));
+        let rejected = decide(&pool, &owner(), decision(&first, "rejected"))
+            .await
+            .unwrap();
+        assert_eq!(rejected.status, "rejected");
+        let (_, token) = grant(&pool, &owner(), product).await.unwrap();
+        draft(&pool, business, Uuid::new_v4(), &token, product, "Second")
+            .await
+            .unwrap();
+        let second = reviews(&pool, &owner()).await.unwrap().pop().unwrap();
+        assert!(matches!(
+            decide(&pool, &foreign, decision(&second, "approved")).await,
+            Err(Failure::Missing)
+        ));
+        sqlx::query("UPDATE products SET name='Changed' WHERE id=$1")
+            .bind(product)
+            .execute(&admin)
+            .await
+            .unwrap();
+        assert!(matches!(
+            decide(&pool, &owner(), decision(&second, "approved")).await,
+            Err(Failure::Stale)
+        ));
+        let current = reviews(&pool, &owner()).await.unwrap().pop().unwrap();
+        let (a, b) = (owner(), owner());
+        let (left, right) = tokio::join!(
+            decide(&pool, &a, decision(&current, "approved")),
+            decide(&pool, &b, decision(&current, "approved"))
+        );
+        assert_eq!(left.unwrap().request_id, right.unwrap().request_id);
+        let counts: (i64, i64) = sqlx::query_as(
+            "SELECT count(*),count(*) FILTER(WHERE simulated_dispatch) FROM agent_reviews",
+        )
+        .fetch_one(&admin)
+        .await
+        .unwrap();
+        assert_eq!(counts, (2, 1));
+        let mut tx = pool.begin().await.unwrap();
+        crate::tenancy::set_context(&mut tx, &foreign.subject, other)
+            .await
+            .unwrap();
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM agent_reviews")
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap(),
+            0
+        );
+        tx.rollback().await.unwrap();
+        let (grant_id, token) = grant(&pool, &owner(), product).await.unwrap();
+        draft(&pool, business, Uuid::new_v4(), &token, product, "Third")
+            .await
+            .unwrap();
+        let third = reviews(&pool, &owner()).await.unwrap().pop().unwrap();
+        revoke(&pool, &owner(), grant_id).await.unwrap();
+        assert!(matches!(
+            decide(&pool, &owner(), decision(&third, "approved")).await,
+            Err(Failure::Stale)
+        ));
+        sqlx::query(include_str!("../../tests/transfer_fixture.sql"))
+            .bind(business)
+            .execute(&admin)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE memberships SET status='revoked' WHERE business_id=$1 AND user_id=(SELECT created_by FROM businesses WHERE id=$1)")
+            .bind(business).execute(&admin).await.unwrap();
+        assert!(matches!(
+            decide(&pool, &owner(), decision(&third, "approved")).await,
+            Err(Failure::Denied)
+        ));
+        assert!(matches!(
+            reviews(&pool, &owner()).await,
+            Err(Failure::Denied)
+        ));
     }
 }

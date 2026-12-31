@@ -165,3 +165,73 @@ pub async fn record(db: &mut PgConnection, event: Event<'_>) -> sqlx::Result<Uui
     .inspect_err(|_| crate::telemetry::failure("audit"))?;
     Ok(id)
 }
+
+// Read the most recent immutable draft per product. Prior copy is always local simulation data.
+pub async fn reviews(
+    db: &mut PgConnection,
+    business: Uuid,
+    product: Option<Uuid>,
+) -> sqlx::Result<Vec<super::service::Review>> {
+    sqlx::query_as(
+        "WITH latest AS (
+           SELECT DISTINCT ON (product_id) * FROM agent_events
+           WHERE business_id=$1 AND action='draft.saved' AND ($2::uuid IS NULL OR product_id=$2)
+           ORDER BY product_id,created_at DESC,id DESC
+         )
+         SELECT e.id revision,e.product_id,p.name product_name,
+           coalesce(r.product_version,p.version) product_version,e.grant_id,e.description proposed_copy,
+           coalesce(r.previous_copy,prior.description,'') previous_copy,
+           r.reviewer,r.request_id,r.decision,
+           c.mode='enabled' AND g.source_role='owner' AND g.source_status='active'
+             AND g.scope='description.draft' AND g.revoked_at IS NULL AND g.expires_at>clock_timestamp() available,
+           EXISTS(SELECT FROM agent_reviews used WHERE used.business_id=$1
+             AND used.grant_id=e.grant_id AND used.simulated_dispatch) spent
+         FROM latest e JOIN products p ON p.id=e.product_id AND p.business_id=e.business_id
+         JOIN delegated_agent_grants g ON g.id=e.grant_id AND g.business_id=e.business_id
+         JOIN agent_controls c ON c.business_id=e.business_id
+         LEFT JOIN agent_reviews r ON r.business_id=e.business_id AND r.revision=e.id
+         LEFT JOIN LATERAL (
+           SELECT a.description FROM agent_reviews old JOIN agent_events a ON a.id=old.revision
+           WHERE old.business_id=e.business_id AND old.product_id=e.product_id AND old.simulated_dispatch
+           ORDER BY old.decided_at DESC LIMIT 1
+         ) prior ON true ORDER BY e.created_at DESC,e.id DESC")
+        .bind(business).bind(product).fetch_all(db).await
+}
+
+pub async fn lock_review_product(
+    db: &mut PgConnection,
+    business: Uuid,
+    product: Uuid,
+) -> sqlx::Result<()> {
+    sqlx::query("SELECT id FROM products WHERE business_id=$1 AND id=$2 FOR SHARE")
+        .bind(business)
+        .bind(product)
+        .fetch_optional(db)
+        .await?;
+    Ok(())
+}
+
+pub async fn record_review(
+    db: &mut PgConnection,
+    ctx: &Context,
+    actor: Uuid,
+    review: &super::service::Review,
+    decision: &str,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "INSERT INTO agent_reviews(business_id,revision,grant_id,product_id,product_version,
+        reviewer,request_id,decision,previous_copy) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+    )
+    .bind(ctx.business)
+    .bind(review.revision)
+    .bind(review.grant_id)
+    .bind(review.product_id)
+    .bind(review.product_version)
+    .bind(actor)
+    .bind(ctx.request_id)
+    .bind(decision)
+    .bind(&review.previous_copy)
+    .execute(db)
+    .await?;
+    Ok(())
+}

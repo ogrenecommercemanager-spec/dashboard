@@ -62,7 +62,7 @@ private func require(_ ok: Bool) throws { if !ok { throw Failure.mismatch } }
         stage = user.role + " price"
         do {
           _ = try await patch(
-            session.token, ProductChanges(name: nil, slug: nil, unit_price_minor: 1))
+            session.token, ProductChanges(expected_version: nil, name: nil, slug: nil, unit_price_minor: 1))
           throw Failure.mismatch
         } catch let e as APIError { try require(e.code == "FORBIDDEN") }
       }
@@ -82,7 +82,7 @@ private func require(_ ok: Bool) throws { if !ok { throw Failure.mismatch } }
     for (token, code) in [(session.token, "FORBIDDEN"), (fixture.expired, "UNAUTHORIZED")] {
       stage = code + " price"
       do {
-        _ = try await patch(token, ProductChanges(name: nil, slug: nil, unit_price_minor: 1))
+        _ = try await patch(token, ProductChanges(expected_version: nil, name: nil, slug: nil, unit_price_minor: 1))
         throw Failure.mismatch
       } catch let e as APIError { try require(e.code == code) }
     }
@@ -90,7 +90,7 @@ private func require(_ ok: Bool) throws { if !ok { throw Failure.mismatch } }
     session.token = fixture.expired
     await session.perform {
       _ = try await patch(
-        session.token, ProductChanges(name: "Expired", slug: nil, unit_price_minor: nil))
+        session.token, ProductChanges(expected_version: nil, name: "Expired", slug: nil, unit_price_minor: nil))
     }
     try require(session.token.isEmpty && session.message.hasPrefix("Session expired"))
     try "passed".write(to: result, atomically: true, encoding: .utf8)

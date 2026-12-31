@@ -6,6 +6,10 @@ let api = URL(string: "http://127.0.0.1:18074")!
 #else
 let api = URL(string: "http://127.0.0.1:18031")!
 #endif
+extension Business {
+  var accessLabel: String { role == "catalog_only" ? "Catalog only" : role.capitalized }
+}
+
 private struct Login: Decodable { let idToken: String }
 private enum LoginFailure: Error { case rejected }
 
@@ -21,6 +25,7 @@ final class CatalogSession {
   var setup: OnboardingState?
   var draft: CatalogDraft?
   var launch: LaunchState?
+  var reviews: [AgentReview]?
   var products: [Product] = []
   var product: Product?
   var name = ""
@@ -54,6 +59,7 @@ final class CatalogSession {
     reference = ""
   }
   func closeStore() {
+    reviews = nil
     notifyOrders = false
     notifyFulfillment = false
     notifyManagement = false
@@ -85,6 +91,12 @@ final class CatalogSession {
       case "UNAUTHORIZED":
         reset()
         message = "Session expired. Sign in again."
+      case "REVIEW_CHANGED", "GRANT_EXHAUSTED":
+        reviews = nil
+        message = "Review unavailable or changed. Reload agent reviews."
+      case "PRODUCT_CONFLICT":
+        edit(nil)
+        message = "Product changed. Refresh the catalog before editing again."
       case "FORBIDDEN":
         closeStore()
         stores = []
@@ -141,6 +153,22 @@ final class CatalogSession {
       }
     }
   }
+  func loadReviews() async throws {
+    guard rights.contains("agents.manage"), let store, let business = UUID(uuidString: store.id)
+    else { return }
+    reviews = nil
+    let rows = try await listAgentReviews(baseURL: api, token: token, business: business)
+    if self.store?.id == store.id { reviews = rows }
+  }
+  func decide(_ row: AgentReview, _ decision: String) async throws {
+    guard rights.contains("agents.manage"), let store, let business = UUID(uuidString: store.id),
+      reviews?.contains(where: { $0.revision == row.revision }) == true else { return }
+    let input = ReviewDecision(product_id: row.product_id, product_version: row.product_version,
+      revision: row.revision, policy: row.policy, decision: decision)
+    reviews = nil
+    _ = try await decideAgentReview(baseURL: api, token: token, business: business, input: input)
+    if self.store?.id == store.id { try await loadReviews() }
+  }
   func saveAlerts() async throws {
     guard let store, let business = UUID(uuidString: store.id) else { return }
     let input = PushPreferences(device: pairing, orders: notifyOrders,
@@ -162,8 +190,15 @@ final class CatalogSession {
       guard let previous, UUID(uuidString: previous.order_id) == id else { return }
       let number = action == "shipped" ? tracking.trimmingCharacters(in: .whitespacesAndNewlines) : ""
       let input = FulfillmentChange(status: action, tracking: number, quantity: previous.quantity)
-      fulfillment = try await recordFulfillment(
-        baseURL: baseURL, token: token, business: business, id: id, input: input)
+      do {
+        fulfillment = try await recordFulfillment(
+          baseURL: baseURL, token: token, business: business, id: id, input: input)
+      } catch let error as APIError {
+        throw error
+      } catch {
+        message = "Update unconfirmed. Load the order to check its status before retrying."
+        return
+      }
     } else {
       fulfillment = try await getFulfillment(baseURL: baseURL, token: token, business: business, id: id)
     }
@@ -175,6 +210,7 @@ final class CatalogSession {
     else { return }
     let price = Int32(cents)
     let input = ProductChanges(
+      expected_version: product.version,
       name: name.trimmingCharacters(in: .whitespacesAndNewlines), slug: nil,
       unit_price_minor: canPrice && price != product.unit_price_minor ? price : nil)
     let result = try await updateProduct(
@@ -193,6 +229,12 @@ final class CatalogSession {
       CatalogScreen(session: session)
         #if ONBOARDING_TEST
           .task { await onboardingParity(session) }
+        #elseif REVIEW_TEST
+          .task { await verifyReview(session) }
+        #elseif STAFF_TEST
+          .task { await verifyStaff(session) }
+        #elseif READ_TEST
+          .task { await verifyRead(session) }
         #elseif PARITY
           .task { await parity(session) }
         #endif
@@ -222,7 +264,7 @@ struct CatalogScreen: View {
         } else if let store = session.store {
           Section {
             Label(store.name, systemImage: "storefront").font(.headline)
-            LabeledContent("Access", value: store.role.capitalized)
+            LabeledContent("Access", value: store.accessLabel)
             Button("Switch business") { session.closeStore() }
           }
           if let setup = session.setup {
@@ -239,7 +281,9 @@ struct CatalogScreen: View {
               }
             }
           }
-          if let product = session.product {
+          if session.rights.contains("agents.manage"), let rows = session.reviews {
+            ReviewList(session: session, rows: rows)
+          } else if let product = session.product {
             Section("Product details") {
               LabeledContent("Name") {
                 TextField("Product name", text: $session.name).multilineTextAlignment(.trailing)
@@ -273,6 +317,30 @@ struct CatalogScreen: View {
               Button("Back to products") { session.edit(nil) }
             }
           } else {
+            Section("Products") {
+              if session.products.isEmpty { Text("Create your first product on the dashboard.") }
+              ForEach(session.products, id: \.id) { item in
+                Button {
+                  session.edit(item)
+                } label: {
+                  HStack {
+                    Text(item.name)
+                    Spacer()
+                    if let amount = item.unit_price_minor, let currency = item.currency {
+                      Text(currency + String(format: " %.2f", Double(amount) / 100))
+                        .foregroundStyle(.secondary)
+                    } else {
+                      Text("No price").foregroundStyle(.secondary)
+                    }
+                    Image(systemName: "chevron.right")
+                  }
+                }
+              }
+              submit("Refresh catalog") { try await session.open(store) }
+            }
+            if session.rights.contains("agents.manage") {
+              submit("Agent reviews", session.loadReviews)
+            }
             if session.rights.contains("orders.fulfill") {
               Section("Order alerts") {
                 DisclosureGroup("Choose alerts for this simulator") {
@@ -320,21 +388,6 @@ struct CatalogScreen: View {
                 }
               }
             }
-            Section("Products") {
-              if session.products.isEmpty { Text("Create your first product on the dashboard.") }
-              ForEach(session.products, id: \.id) { item in
-                Button {
-                  session.edit(item)
-                } label: {
-                  HStack {
-                    Text(item.name)
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                  }
-                }
-              }
-              submit("Refresh catalog") { try await session.open(store) }
-            }
           }
         } else {
           Section("Choose a business") {
@@ -342,7 +395,7 @@ struct CatalogScreen: View {
               Text("Create or join a business on the dashboard.")
             }
             ForEach(session.stores, id: \.id) { business in
-              submit(business.name + " · " + business.role.capitalized) {
+              submit(business.name + " · " + business.accessLabel) {
                 try await session.open(business)
               }
             }
@@ -367,7 +420,7 @@ struct CatalogScreen: View {
         session.token.isEmpty
           ? "OEM Catalog"
           : session.store == nil
-            ? "Businesses" : session.product == nil ? "Catalog" : "Edit product"
+            ? "Businesses" : session.reviews != nil ? "Agent reviews" : session.product == nil ? "Catalog" : "Edit product"
       )
       .toolbar {
         if !session.token.isEmpty {
@@ -379,5 +432,45 @@ struct CatalogScreen: View {
       }
       .disabled(session.busy)
     }.tint(scheme == .dark ? .mint : Color(red: 0.01, green: 0.38, blue: 0.36))
+  }
+}
+
+private struct ReviewList: View {
+  @Bindable var session: CatalogSession
+  let rows: [AgentReview]
+  private let labels = [
+    "awaiting_approval": "Awaiting approval", "simulated": "Approved · Simulation complete",
+    "rejected": "Rejected", "blocked": "Approval unavailable",
+    "budget_exhausted": "Preview limit reached for this grant",
+  ]
+
+  var body: some View {
+    Section {
+      Button("Refresh reviews") { Task { await session.perform(session.loadReviews) } }
+      Button("Back to catalog") { session.reviews = nil }
+      if rows.isEmpty { Text("No description drafts yet.") }
+    }
+    ForEach(rows, id: \.revision) { row in
+      Section(row.product_name) {
+        Text("Description agent · Low risk").font(.subheadline)
+        Text("Previous simulation").font(.caption)
+        Text(row.previous_copy.isEmpty ? "No description yet" : row.previous_copy)
+        Text("Proposed description").font(.caption)
+        Text(row.proposed_copy)
+        Text(labels[row.status] ?? "Unavailable").font(.headline)
+        if let reviewer = row.reviewer, let request = row.request_id {
+          Text("Reviewer " + reviewer + " · Request " + request).font(.caption)
+        } else {
+          Text("One simulation per grant. Nothing will go live.").font(.caption)
+          Button("Approve simulation") {
+            Task { await session.perform { try await session.decide(row, "approved") } }
+          }.disabled(row.status != "awaiting_approval" || row.policy != "description-preview-v1")
+          Button("Reject draft", role: .destructive) {
+            Task { await session.perform { try await session.decide(row, "rejected") } }
+          }
+        }
+        Text("Revision " + row.revision + " · " + row.policy).font(.caption)
+      }
+    }
   }
 }
